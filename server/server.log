@@ -901,3 +901,44 @@
 2026-01-14 01:44:15,121 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:44:15] "POST /api/classify HTTP/1.1" 200 -
 2026-01-14 01:44:15,123 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:44:15] "POST /api/classify HTTP/1.1" 200 -
 2026-01-14 01:44:15,124 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:44:15] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:52:21,373 - __main__ - INFO - Starting LinkedIn Feed Categorizer server...
+2026-01-14 01:52:21,374 - __main__ - INFO - Initializing embeddings classifier...
+2026-01-14 01:52:21,374 - embeddings - INFO - Loading embeddings model: all-MiniLM-L6-v2
+2026-01-14 01:52:21,392 - sentence_transformers.SentenceTransformer - INFO - Use pytorch device_name: mps
+2026-01-14 01:52:21,394 - sentence_transformers.SentenceTransformer - INFO - Load pretrained SentenceTransformer: all-MiniLM-L6-v2
+2026-01-14 01:52:23,664 - embeddings - INFO - Model loaded successfully
+2026-01-14 01:52:23,664 - __main__ - INFO - Classifier initialized successfully
+2026-01-14 01:52:23,672 - werkzeug - INFO - [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on http://127.0.0.1:5000
+2026-01-14 01:52:23,672 - werkzeug - INFO - [33mPress CTRL+C to quit[0m
+2026-01-14 01:54:48,809 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:54:48] "GET / HTTP/1.1" 200 -
+2026-01-14 01:55:49,950 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:55:49] "GET /api/health HTTP/1.1" 200 -
+2026-01-14 01:55:55,809 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:55:55] "GET /api/health HTTP/1.1" 200 -
+2026-01-14 01:55:59,903 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:55:59] "GET /api/health HTTP/1.1" 200 -
+2026-01-14 01:56:01,569 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:01] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:01,570 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:01] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:01,575 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:01] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:03,928 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:03] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:06,794 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:06] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:06,795 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:06] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:10,830 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:10] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:15,646 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:15] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:15,647 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:15] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:21,831 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:21] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:22,933 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:22] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:22,934 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:22] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:24,952 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:24] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:29,803 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:29] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:30,754 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:30] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:34,824 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:34] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:34,825 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:34] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:35,770 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:35] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:40,881 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:40] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:40,883 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:40] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:40,884 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:40] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:41,346 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:41] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:42,754 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:42] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:44,813 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:44] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:44,815 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:44] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:46,891 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:46] "POST /api/classify HTTP/1.1" 200 -
+2026-01-14 01:56:50,003 - werkzeug - INFO - 127.0.0.1 - - [14/Jan/2026 01:56:50] "POST /api/classify HTTP/1.1" 200 -

@@ -10,6 +10,8 @@
     CACHE_EXPIRY: 3600000, // 1 hour
     HEALTH_TIMEOUT: 3000,
     REQUEST_TIMEOUT: 10000,
+    WARMUP_DURATION_MS: 50000, // time to auto-scroll and gather posts before freezing
+    AUTO_SCROLL_INTERVAL_MS: 2000
   };
 
   let isEnabled = true;
@@ -20,6 +22,20 @@
   let activeRequests = 0;
   let batchTimer = null;
   let serverOnline = true;
+  let warmupTimer = null;
+  let autoScrollInterval = null;
+  let warmupActive = false;
+  let feedFrozen = false;
+  let countdownInterval = null;
+  let feedObserver = null;
+  let filterBarEl = null;
+  let filterButtonsEl = null;
+  let warmupOverlayEl = null;
+  let warmupProgressFillEl = null;
+  let activeFilter = 'all';
+  let scrollHandler = null;
+  let scanRound = 1;
+  let lastFrozenScrollTop = 0;
 
   async function sendServerRequest(path, { method = 'GET', headers, body, timeout } = {}) {
     try {
@@ -48,6 +64,8 @@
   async function init() {
     console.log('[LinkedIn Categorizer] Initializing...');
 
+    resetRuntimeState();
+
     // Load settings
     const settings = await chrome.storage.sync.get(['enabled', 'categories']);
     isEnabled = settings.enabled !== false;
@@ -63,9 +81,40 @@
 
     // Start observing feed
     startObserver();
+    setupScrollListener();
+    startWarmupSequence();
 
     // Process initial posts
-    setTimeout(() => detectAndProcessPosts(), 1000);
+    setTimeout(() => detectAndProcessPosts(), 500);
+  }
+
+  function resetRuntimeState() {
+    clearTimeout(warmupTimer);
+    clearInterval(autoScrollInterval);
+    clearInterval(countdownInterval);
+    warmupTimer = null;
+    autoScrollInterval = null;
+    countdownInterval = null;
+    warmupActive = false;
+    feedFrozen = false;
+    activeFilter = 'all';
+    scanRound = 1;
+    lastFrozenScrollTop = 0;
+    warmupProgressFillEl = null;
+    filterButtonsEl = null;
+    if (observerThrottle) {
+      clearTimeout(observerThrottle);
+      observerThrottle = null;
+    }
+    if (scrollThrottle) {
+      clearTimeout(scrollThrottle);
+      scrollThrottle = null;
+    }
+    stopObserver();
+    removeScrollListener();
+    removeWarmupOverlay();
+    removeFilterBar();
+    setBodyObscured(false);
   }
 
   function getDefaultCategories() {
@@ -146,8 +195,330 @@
     }
   }
 
+  // ===== WARMUP & FILTERING =====
+  function startWarmupSequence({ continuation = false } = {}) {
+    if (warmupActive || feedFrozen) return;
+
+    warmupActive = true;
+    scanRound = continuation ? scanRound + 1 : 1;
+    showWarmupOverlay(CONFIG.WARMUP_DURATION_MS, { continuation });
+    startAutoScroll();
+
+    warmupTimer = setTimeout(() => {
+      endWarmupSequence();
+    }, CONFIG.WARMUP_DURATION_MS);
+    updateContinueButtonState();
+  }
+
+  function startAutoScroll() {
+    if (autoScrollInterval) return;
+
+    autoScrollInterval = setInterval(() => {
+      if (!isEnabled || feedFrozen) return;
+      const distance = Math.max(window.innerHeight * 0.8, 400);
+      window.scrollBy({ top: distance, behavior: 'smooth' });
+      detectAndProcessPosts();
+    }, CONFIG.AUTO_SCROLL_INTERVAL_MS);
+  }
+
+  function stopAutoScroll() {
+    if (autoScrollInterval) {
+      clearInterval(autoScrollInterval);
+      autoScrollInterval = null;
+    }
+  }
+
+  function endWarmupSequence() {
+    if (!warmupActive) return;
+
+    warmupActive = false;
+    clearTimeout(warmupTimer);
+    warmupTimer = null;
+    stopAutoScroll();
+    detectAndProcessPosts();
+    freezeFeedProcessing();
+    removeWarmupOverlay(true);
+    renderFilterBar();
+    applyFilterToPosts();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    updateContinueButtonState();
+  }
+
+  function freezeFeedProcessing() {
+    lastFrozenScrollTop = Math.max(lastFrozenScrollTop, window.scrollY || 0);
+    feedFrozen = true;
+    stopObserver();
+    removeScrollListener();
+    stopAutoScroll();
+    updateContinueButtonState();
+  }
+
+  function showWarmupOverlay(durationMs, { continuation = false } = {}) {
+    removeWarmupOverlay();
+
+    warmupOverlayEl = document.createElement('div');
+    warmupOverlayEl.className = 'lfc-screen-overlay';
+
+    const card = document.createElement('div');
+    card.className = 'lfc-warmup-overlay';
+
+    const title = document.createElement('div');
+    title.className = 'lfc-warmup-title';
+    title.textContent = continuation
+      ? `Loading next posts (round ${scanRound})`
+      : 'Preparing your feed';
+
+    const countdownEl = document.createElement('div');
+    countdownEl.className = 'lfc-warmup-countdown';
+
+    const progressBar = document.createElement('div');
+    progressBar.className = 'lfc-progress-bar';
+
+    const progressFill = document.createElement('div');
+    progressFill.className = 'lfc-progress-fill';
+    progressBar.appendChild(progressFill);
+    warmupProgressFillEl = progressFill;
+
+    card.appendChild(title);
+    card.appendChild(countdownEl);
+    card.appendChild(progressBar);
+    warmupOverlayEl.appendChild(card);
+    document.body.appendChild(warmupOverlayEl);
+    setBodyObscured(true);
+
+    let remaining = durationMs;
+    const updateCountdown = () => {
+      if (remaining <= 0) {
+        countdownEl.textContent = 'Finalizing filters...';
+        if (warmupProgressFillEl) {
+          warmupProgressFillEl.style.width = '100%';
+        }
+        return;
+      }
+      const seconds = Math.ceil(remaining / 1000);
+      countdownEl.textContent = `Auto-scrolling for ${seconds}s to load posts`;
+      remaining -= 1000;
+      if (warmupProgressFillEl) {
+        const pct = Math.max(0, Math.min(1, 1 - (remaining / durationMs)));
+        warmupProgressFillEl.style.width = `${(pct * 100).toFixed(1)}%`;
+      }
+    };
+
+    updateCountdown();
+    countdownInterval = setInterval(() => {
+      updateCountdown();
+      if (remaining <= 0) {
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+      }
+    }, 1000);
+  }
+
+  function removeWarmupOverlay(showReadyMessage = false) {
+    if (countdownInterval) {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+    }
+
+    setBodyObscured(false);
+
+    if (warmupOverlayEl) {
+      if (showReadyMessage) {
+        warmupOverlayEl.classList.add('lfc-overlay-complete');
+        const card = warmupOverlayEl.querySelector('.lfc-warmup-overlay');
+        if (card) {
+          card.classList.add('lfc-warmup-complete');
+          card.textContent = `Round ${scanRound} ready — feed frozen until refresh or continue`;
+          card.style.pointerEvents = 'none';
+        }
+        setTimeout(() => {
+          warmupOverlayEl?.remove();
+          warmupOverlayEl = null;
+          warmupProgressFillEl = null;
+        }, 2500);
+      } else {
+        warmupOverlayEl.remove();
+        warmupOverlayEl = null;
+        warmupProgressFillEl = null;
+      }
+    }
+  }
+
+  function renderFilterBar() {
+    removeFilterBar();
+
+    filterBarEl = document.createElement('div');
+    filterBarEl.className = 'lfc-filter-bar';
+
+    const title = document.createElement('div');
+    title.className = 'lfc-filter-title';
+    title.textContent = 'Filter by category';
+    filterBarEl.appendChild(title);
+
+    filterButtonsEl = document.createElement('div');
+    filterButtonsEl.className = 'lfc-filter-buttons';
+    filterBarEl.appendChild(filterButtonsEl);
+    rebuildFilterButtons();
+
+    filterBarEl.appendChild(renderFilterActions());
+    document.body.appendChild(filterBarEl);
+
+    setActiveFilter(activeFilter);
+    updateContinueButtonState();
+  }
+
+  function createFilterButton(id, label) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'lfc-filter-button';
+    button.dataset.filterId = id;
+    button.textContent = label;
+    button.addEventListener('click', () => {
+      setActiveFilter(id);
+    });
+    return button;
+  }
+
+  function renderFilterActions() {
+    const actions = document.createElement('div');
+    actions.className = 'lfc-filter-actions';
+
+    const continueBtn = document.createElement('button');
+    continueBtn.type = 'button';
+    continueBtn.className = 'lfc-filter-continue';
+    continueBtn.textContent = 'Load more posts';
+    continueBtn.dataset.role = 'lfc-continue';
+    continueBtn.addEventListener('click', continueScanningFromLastPost);
+
+    actions.appendChild(continueBtn);
+    return actions;
+  }
+
+  function updateContinueButtonState() {
+    const button = filterBarEl?.querySelector('button[data-role="lfc-continue"]');
+    if (!button) return;
+    if (warmupActive) {
+      button.disabled = true;
+      button.textContent = 'Scanning...';
+    } else if (feedFrozen) {
+      button.disabled = false;
+      button.textContent = 'Load more posts';
+    } else {
+      button.disabled = true;
+      button.textContent = 'Scanning...';
+    }
+  }
+
+  function setActiveFilter(id) {
+    activeFilter = id || 'all';
+
+    document.querySelectorAll('.lfc-filter-button').forEach(btn => {
+      const isMatch = btn.dataset.filterId === activeFilter;
+      btn.classList.toggle('is-active', isMatch);
+    });
+
+    applyFilterToPosts();
+  }
+
+  function applyFilterToPosts() {
+    const posts = document.querySelectorAll('[data-lfc-post-id]');
+    posts.forEach(post => {
+      const categoryId = normalizeCategoryId(post.dataset.lfcCategory);
+      const shouldShow = activeFilter === 'all' || categoryId === activeFilter;
+      post.style.display = shouldShow ? '' : 'none';
+    });
+  }
+
+  function removeFilterBar() {
+    if (filterBarEl) {
+      filterBarEl.remove();
+      filterBarEl = null;
+    }
+    filterButtonsEl = null;
+  }
+
+  function normalizeCategoryId(value) {
+    if (!value) return '';
+    return String(value).trim().toLowerCase().replace(/\s+/g, '-');
+  }
+
+  function setBodyObscured(state) {
+    const body = document.body;
+    if (!body) return;
+    body.classList.toggle('lfc-hide-content', !!state);
+  }
+
+  function collectCategoryCounts() {
+    const posts = document.querySelectorAll('[data-lfc-post-id][data-lfc-category]');
+    const counts = new Map();
+    let total = 0;
+
+    posts.forEach(post => {
+      const id = normalizeCategoryId(post.dataset.lfcCategory);
+      if (!id) return;
+      total += 1;
+      const label = getCategoryLabel(id, post.dataset.lfcCategoryLabel || post.dataset.lfcCategory);
+      if (counts.has(id)) {
+        counts.get(id).count += 1;
+      } else {
+        counts.set(id, { id, label, count: 1 });
+      }
+    });
+
+    return { total, entries: Array.from(counts.values()) };
+  }
+
+  function getCategoryLabel(categoryId, fallback = '') {
+    const match = categories.find(cat => normalizeCategoryId(cat.id || cat.name) === categoryId);
+    return match?.name || match?.id || fallback || categoryId;
+  }
+
+  function rebuildFilterButtons() {
+    if (!filterButtonsEl) return;
+
+    const { total, entries } = collectCategoryCounts();
+    filterButtonsEl.innerHTML = '';
+
+    const hasActive = activeFilter === 'all' || entries.some(entry => entry.id === activeFilter);
+    if (!hasActive) {
+      activeFilter = 'all';
+    }
+
+    filterButtonsEl.appendChild(createFilterButton('all', `All (${total})`));
+
+    entries
+      .filter(entry => entry.count > 0)
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+      .forEach(entry => {
+        filterButtonsEl.appendChild(createFilterButton(entry.id, `${entry.label} (${entry.count})`));
+      });
+
+    setActiveFilter(activeFilter);
+  }
+
+  function refreshFilterUI() {
+    rebuildFilterButtons();
+    applyFilterToPosts();
+    updateContinueButtonState();
+  }
+
+  function continueScanningFromLastPost() {
+    if (warmupActive) return;
+
+    const resumeTop = Math.max(lastFrozenScrollTop, window.scrollY || 0);
+    feedFrozen = false;
+    warmupActive = false;
+    updateContinueButtonState();
+    startObserver();
+    setupScrollListener();
+    window.scrollTo({ top: resumeTop, behavior: 'auto' });
+    startWarmupSequence({ continuation: true });
+  }
+
   // ===== POST DETECTION =====
-  function detectAndProcessPosts() {
+  function detectAndProcessPosts({ force = false } = {}) {
+    if ((!isEnabled || feedFrozen) && !force) return;
+
     const postElements = findPostElements();
     console.log(`[LinkedIn Categorizer] Found ${postElements.length} posts`);
 
@@ -440,11 +811,17 @@
 
     // Position badge
     element.style.position = 'relative';
+    element.dataset.lfcCategory = normalizeCategoryId(category);
+    element.dataset.lfcCategoryLabel = category;
     element.appendChild(badge);
+
+    if (filterBarEl) {
+      refreshFilterUI();
+    }
   }
 
   function getCategoryClass(category) {
-    const categoryId = category.toLowerCase().replace(/\s+/g, '-');
+    const categoryId = normalizeCategoryId(category);
     const colorMap = {
       'job-posting': 'lfc-badge-job',
       'thought-leadership': 'lfc-badge-thought',
@@ -458,8 +835,11 @@
   let observerThrottle = null;
 
   function startObserver() {
-    const observer = new MutationObserver((mutations) => {
-      if (observerThrottle) return;
+    if (feedFrozen) return;
+    stopObserver();
+
+    feedObserver = new MutationObserver(() => {
+      if (observerThrottle || feedFrozen) return;
 
       observerThrottle = setTimeout(() => {
         detectAndProcessPosts();
@@ -469,7 +849,7 @@
 
     // Observe feed container
     const feedContainer = document.querySelector('main') || document.body;
-    observer.observe(feedContainer, {
+    feedObserver.observe(feedContainer, {
       childList: true,
       subtree: true
     });
@@ -477,17 +857,37 @@
     console.log('[LinkedIn Categorizer] Observer started');
   }
 
+  function stopObserver() {
+    if (feedObserver) {
+      feedObserver.disconnect();
+      feedObserver = null;
+    }
+  }
+
   // ===== SCROLL HANDLER =====
   let scrollThrottle = null;
 
-  window.addEventListener('scroll', () => {
-    if (scrollThrottle) return;
+  function setupScrollListener() {
+    if (scrollHandler || feedFrozen) return;
 
-    scrollThrottle = setTimeout(() => {
-      detectAndProcessPosts();
-      scrollThrottle = null;
-    }, 2000);
-  }, { passive: true });
+    scrollHandler = () => {
+      if (scrollThrottle) return;
+
+      scrollThrottle = setTimeout(() => {
+        detectAndProcessPosts();
+        scrollThrottle = null;
+      }, 2000);
+    };
+
+    window.addEventListener('scroll', scrollHandler, { passive: true });
+  }
+
+  function removeScrollListener() {
+    if (scrollHandler) {
+      window.removeEventListener('scroll', scrollHandler);
+      scrollHandler = null;
+    }
+  }
 
   // ===== STORAGE LISTENER =====
   chrome.storage.onChanged.addListener((changes, namespace) => {
@@ -501,13 +901,23 @@
       document.querySelectorAll('[data-lfc-processed]').forEach(el => {
         delete el.dataset.lfcProcessed;
       });
-      detectAndProcessPosts();
+      if (filterBarEl) {
+        renderFilterBar();
+      }
+      refreshFilterUI();
+      detectAndProcessPosts({ force: true });
     }
 
     if (changes.enabled) {
       isEnabled = changes.enabled.newValue !== false;
       if (!isEnabled) {
         document.querySelectorAll('.lfc-badge').forEach(badge => badge.remove());
+        stopAutoScroll();
+        stopObserver();
+        removeScrollListener();
+        removeWarmupOverlay();
+        removeFilterBar();
+        setBodyObscured(false);
       } else {
         init();
       }
