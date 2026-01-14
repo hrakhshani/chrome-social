@@ -1,0 +1,2 @@
+Note: Replace this with actual 16x16 PNG icon.
+For testing, you can use any 16x16 PNG image or create one online at https://www.favicon-generator.org/

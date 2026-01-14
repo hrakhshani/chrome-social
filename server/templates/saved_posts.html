@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Saved LinkedIn Posts - Categorizer</title>
+  <style>
+    :root {
+      --linkedin-blue: #0a66c2;
+      --background: #f3f2ef;
+      --text-primary: #1d1f23;
+      --text-secondary: #5e5e5e;
+      --card-border: #dcdcdc;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: var(--background);
+      color: var(--text-primary);
+      line-height: 1.6;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    .topbar {
+      background: #ffffff;
+      border-bottom: 1px solid #e5e7eb;
+      padding: 16px 0;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    .topbar__row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      background: var(--linkedin-blue);
+      color: white;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.5px;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .brand-subtitle {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      background: #e9f3ff;
+      color: #0a66c2;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 12px;
+      border: 1px solid #c6ddff;
+    }
+
+    .pill.subtle {
+      background: #f2f2f2;
+      color: #4b5563;
+      border-color: #e5e7eb;
+    }
+
+    .page {
+      max-width: 1080px;
+      margin: 18px auto 48px;
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .filters-card {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .filter-group label {
+      font-weight: 600;
+      font-size: 13px;
+      color: #111827;
+    }
+
+    .filter-group select {
+      padding: 9px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 13px;
+      background: #ffffff;
+      cursor: pointer;
+      min-width: 180px;
+    }
+
+    .filters-card .stats {
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    .feed {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .feed-card {
+      background: #ffffff;
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+    }
+
+    .feed-card[data-url] {
+      cursor: pointer;
+      transition: box-shadow 0.15s ease, transform 0.08s ease;
+    }
+
+    .feed-card[data-url]:hover {
+      box-shadow: 0 10px 20px rgba(0, 0, 0, 0.08);
+      transform: translateY(-1px);
+    }
+
+    .feed-card__header {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--avatar-accent), #4c81ff);
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+
+    .avatar::after {
+      content: attr(data-initials);
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      color: #ffffff;
+      text-transform: uppercase;
+      letter-spacing: -0.25px;
+      background: linear-gradient(135deg, var(--avatar-accent), #4c81ff);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .avatar[data-has-image="false"]::after {
+      opacity: 1;
+    }
+
+    .avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .author {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .author-name {
+      font-weight: 700;
+      font-size: 15px;
+      color: #1f2937;
+    }
+
+    .author-title {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .meta {
+      font-size: 12px;
+      color: #6b7280;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .meta .dot {
+      font-size: 10px;
+    }
+
+    .meta a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .meta a:hover {
+      text-decoration: underline;
+    }
+
+    .category-chip {
+      background: rgba(10, 102, 194, 0.08);
+      color: var(--text-primary);
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(10, 102, 194, 0.2);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .post-text {
+      font-size: 14px;
+      color: #1f2937;
+      line-height: 1.6;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      white-space: pre-line;
+    }
+
+    .post-text.expanded {
+      display: block;
+    }
+
+    .link-preview {
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 12px;
+      padding: 12px;
+      background: #f9fafb;
+      align-items: center;
+    }
+
+    .link-preview.muted {
+      grid-template-columns: auto 1fr;
+    }
+
+    .linkedin-mark {
+      width: 46px;
+      height: 46px;
+      border-radius: 8px;
+      background: var(--linkedin-blue);
+      color: white;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.4px;
+      box-shadow: 0 2px 6px rgba(10, 102, 194, 0.25);
+    }
+
+    .link-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .link-domain {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .link-title {
+      font-weight: 600;
+      color: #111827;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    .link-url {
+      font-size: 12px;
+      color: #6b7280;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .link-open {
+      color: var(--linkedin-blue);
+      font-weight: 700;
+      text-decoration: none;
+      font-size: 13px;
+      padding: 6px 0;
+    }
+
+    .feed-card__footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      border-top: 1px solid #e5e7eb;
+      padding-top: 10px;
+    }
+
+    .confidence {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 220px;
+      flex: 1;
+    }
+
+    .engagement {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: #111827;
+      font-weight: 600;
+    }
+
+    .engagement span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .engagement svg {
+      color: #0a66c2;
+    }
+
+    .confidence-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .confidence-meter {
+      width: 100%;
+      height: 8px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .confidence-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-color), #12b76a);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: transform 0.08s ease, box-shadow 0.2s ease, background 0.2s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .btn-primary {
+      background: var(--linkedin-blue);
+      color: white;
+      box-shadow: 0 4px 12px rgba(10, 102, 194, 0.24);
+    }
+
+    .btn-primary:hover {
+      background: #0b5cab;
+    }
+
+    .btn-secondary {
+      background: #ffffff;
+      color: #111827;
+      border-color: #d1d5db;
+    }
+
+    .empty-state {
+      background: #ffffff;
+      border: 1px dashed #d1d5db;
+      border-radius: 12px;
+      padding: 50px 20px;
+      text-align: center;
+      color: var(--text-secondary);
+      display: grid;
+      place-items: center;
+      gap: 10px;
+    }
+
+    .empty-icon {
+      width: 50px;
+      height: 50px;
+      border-radius: 12px;
+      background: #e9f3ff;
+      color: #0a66c2;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+    }
+
+    @media (max-width: 768px) {
+      .filters-card {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .feed-card__header {
+        flex-direction: row;
+      }
+
+      .category-chip {
+        align-self: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar__row">
+      <div class="brand">
+        <div class="brand-mark">in</div>
+        <div class="brand-text">
+          <div class="brand-title">Saved LinkedIn Posts</div>
+          <div class="brand-subtitle">A familiar feed-style view of your categorized content</div>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <div class="pill">{{ posts|length }} saved</div>
+        <div class="pill subtle">Local · Private</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="filters-card">
+      <div class="filter-group">
+        <label for="categoryFilter">Category</label>
+        <select id="categoryFilter" onchange="filterByCategory(this.value)">
+          <option value="all" {% if selected_category == 'all' %}selected{% endif %}>All categories</option>
+          {% for category in categories %}
+          <option value="{{ category }}" {% if selected_category == category %}selected{% endif %}>
+            {{ category }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="stats">
+        {{ posts|length }} posts {% if selected_category != 'all' %}in <strong>{{ selected_category }}</strong>{% endif %}
+      </div>
+    </section>
+
+    {% if posts %}
+    <section class="feed">
+      {% for post in posts %}
+      <article class="feed-card" style="--accent-color: {{ post.accent_color }};" {% if post.url %}data-url="{{ post.url }}"{% endif %}>
+        <header class="feed-card__header">
+          <div class="avatar" data-initials="{{ post.initials }}" data-has-image="{{ 'true' if post.author_image_url else 'false' }}" style="--avatar-accent: {{ post.accent_color }};">
+            {% if post.author_image_url %}
+            <img src="{{ post.author_image_url }}" alt="{{ post.author_name }} profile photo" onerror="handleAvatarError(event)">
+            {% endif %}
+          </div>
+          <div class="author">
+            <div class="author-name">{{ post.author_name }}</div>
+            <div class="author-title">{{ post.headline }}</div>
+            <div class="meta">
+              <span>{{ post.created_display }}</span>
+              <span class="dot">•</span>
+              {% if post.url %}
+              <a href="{{ post.url }}" target="_blank" rel="noopener noreferrer">{{ post.link_domain }}</a>
+              {% else %}
+              <span>{{ post.link_domain }}</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="category-chip category-{{ post.category|lower|replace(' ', '-') }}">
+            {{ post.category }}
+          </div>
+        </header>
+
+        <div class="post-text" id="content-{{ post.id }}">
+          {{ post.post_text }}
+        </div>
+
+        {% if post.url %}
+        <div class="link-preview">
+          <div class="linkedin-mark">in</div>
+          <div class="link-copy">
+            <div class="link-domain">{{ post.link_domain }}</div>
+            <div class="link-title">{{ post.preview_line or 'LinkedIn post' }}</div>
+            <div class="link-url">{{ post.url }}</div>
+          </div>
+          <a href="{{ post.url }}" target="_blank" rel="noopener noreferrer" class="link-open">Open</a>
+        </div>
+        {% else %}
+        <div class="link-preview muted">
+          <div class="linkedin-mark">in</div>
+          <div class="link-copy">
+            <div class="link-title">LinkedIn post saved locally</div>
+            <div class="link-url">No URL captured for this item</div>
+          </div>
+        </div>
+        {% endif %}
+
+        <footer class="feed-card__footer">
+          <div class="confidence">
+            <div class="confidence-label">Confidence {{ (post.confidence * 100)|round(1) }}%</div>
+            <div class="confidence-meter">
+              <div class="confidence-fill" style="width: {{ (post.confidence * 100)|round(0) }}%;"></div>
+            </div>
+          </div>
+          <div class="engagement">
+            <span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7 10v12"></path>
+                <path d="M15 5.88 15 22"></path>
+                <path d="M11 12v12"></path>
+                <path d="M19 10v12"></path>
+                <path d="M15 5.88 19 10 23 6 18 2l-3 3.88Z"></path>
+                <path d="m2 9 5-5 5 5-5 5-5-5Z"></path>
+              </svg>
+              {{ post.likes_count }} likes
+            </span>
+            <span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z" />
+              </svg>
+              {{ post.comments_count }} comments
+            </span>
+          </div>
+          <div class="actions">
+            {% if post.url %}
+            <a href="{{ post.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+              View on LinkedIn
+            </a>
+            {% endif %}
+            <button class="btn btn-secondary" onclick="toggleExpand(event, {{ post.id }})">
+              See more
+            </button>
+          </div>
+        </footer>
+      </article>
+      {% endfor %}
+    </section>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-icon">in</div>
+      <div>
+        <div style="font-weight:700; color:#111827; margin-bottom:6px;">No posts saved yet</div>
+        <div style="font-size:13px;">Browse LinkedIn and let the extension categorize your feed automatically.</div>
+      </div>
+    </div>
+    {% endif %}
+  </main>
+
+  <script>
+    function filterByCategory(category) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('category', category);
+      window.location.href = url.toString();
+    }
+
+    function toggleExpand(event, postId) {
+      const contentEl = document.getElementById('content-' + postId);
+      const button = event.currentTarget;
+      if (!contentEl || !button) return;
+      const expanded = contentEl.classList.toggle('expanded');
+      if (expanded) {
+        contentEl.style.setProperty('-webkit-line-clamp', 'unset');
+        button.textContent = 'See less';
+      } else {
+        contentEl.style.setProperty('-webkit-line-clamp', '4');
+        button.textContent = 'See more';
+      }
+    }
+
+    function handleAvatarError(event) {
+      const img = event.target;
+      const wrapper = img?.parentElement;
+      if (!wrapper) return;
+      img.remove();
+      wrapper.setAttribute('data-has-image', 'false');
+    }
+
+    // Make entire card open the LinkedIn post when clicked (except on buttons/links)
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('.feed-card[data-url]').forEach(card => {
+        card.addEventListener('click', (event) => {
+          const isInteractive = event.target.closest('a, button');
+          if (isInteractive) return;
+          const selection = window.getSelection();
+          if (selection && selection.toString().length > 0) return;
+          const url = card.getAttribute('data-url');
+          if (url) window.open(url, '_blank', 'noopener');
+        });
+      });
+    });
+  </script>
+</body>
+</html>

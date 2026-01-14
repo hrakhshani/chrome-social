@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LinkedIn Categorizer - Options</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>LinkedIn Feed Categorizer</h1>
+      <p class="subtitle">Manage your post categories</p>
+    </header>
+
+    <section class="settings-section">
+      <div class="setting-item">
+        <label class="toggle-label">
+          <input type="checkbox" id="enableExtension" checked>
+          <span class="toggle-slider"></span>
+          <span class="toggle-text">Enable categorization on LinkedIn</span>
+        </label>
+      </div>
+
+      <div class="setting-item">
+        <label for="serverUrl">Server URL</label>
+        <input type="text" id="serverUrl" value="http://127.0.0.1:5000" readonly>
+        <p class="hint">Local Flask server endpoint</p>
+      </div>
+
+      <div class="setting-item">
+        <button id="testConnection" class="btn btn-secondary">Test Server Connection</button>
+        <span id="connectionStatus" class="status-text"></span>
+      </div>
+    </section>
+
+    <section class="categories-section">
+      <div class="section-header">
+        <h2>Categories</h2>
+        <button id="addCategory" class="btn btn-primary">+ Add Category</button>
+      </div>
+
+      <div id="categoriesList" class="categories-list">
+        <!-- Categories will be rendered here -->
+      </div>
+    </section>
+
+    <section class="actions-section">
+      <button id="saveSettings" class="btn btn-success">Save All Changes</button>
+      <button id="resetDefaults" class="btn btn-danger">Reset to Defaults</button>
+      <button id="openSavedPosts" class="btn btn-secondary">View Saved Posts</button>
+    </section>
+
+    <div id="statusMessage" class="status-message hidden"></div>
+  </div>
+
+  <!-- Category Edit Modal -->
+  <div id="categoryModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modalTitle">Edit Category</h3>
+        <button class="modal-close" id="closeModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="categoryName">Category Name *</label>
+          <input type="text" id="categoryName" placeholder="e.g., Job Posting" required>
+        </div>
+        <div class="form-group">
+          <label for="categoryDescription">Description</label>
+          <textarea id="categoryDescription" rows="3" placeholder="Semantic description to help with classification (e.g., 'Job opportunities, hiring announcements, career openings')"></textarea>
+          <p class="hint">This helps the AI understand what posts belong in this category</p>
+        </div>
+        <div class="form-group">
+          <label for="categoryExamples">Example Keywords/Phrases</label>
+          <textarea id="categoryExamples" rows="2" placeholder="e.g., hiring, job opening, we are looking for, join our team"></textarea>
+          <p class="hint">Comma-separated keywords or phrases commonly found in this category</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="cancelCategory" class="btn btn-secondary">Cancel</button>
+        <button id="saveCategory" class="btn btn-primary">Save Category</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>
