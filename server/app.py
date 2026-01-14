@@ -335,31 +335,45 @@ def get_saved_posts():
     Get saved posts with optional filtering.
 
     Query params:
-    - category: Filter by category (optional)
-    - limit: Number of posts to return (default: 50, max: 100)
-    - offset: Offset for pagination (default: 0)
+    - category: Filter by category (optional). When provided (and not 'all'),
+      pagination is disabled and all matching posts are returned.
+    - limit: Number of posts to return (default: 50, max: 100) when not filtering
+    - offset: Offset for pagination (default: 0) when not filtering
 
     Response:
     {
         "posts": [...],
         "total": 100,
         "limit": 50,
-        "offset": 0
+        "offset": 0,
+        "has_more": true,
+        "pagination_enabled": true
     }
     """
     try:
         category = request.args.get('category')
-        limit = min(int(request.args.get('limit', 50)), 100)
-        offset = int(request.args.get('offset', 0))
+        is_filtered = category and category.lower() != 'all'
 
-        posts = db.get_posts(category=category, limit=limit, offset=offset)
-        total = db.get_post_count(category=category)
+        if is_filtered:
+            total = db.get_post_count(category=category)
+            posts = db.get_posts(category=category, limit=None, offset=0)
+            limit = total
+            offset = 0
+            has_more = False
+        else:
+            limit = min(int(request.args.get('limit', 50)), 100)
+            offset = int(request.args.get('offset', 0))
+            posts = db.get_posts(category=None, limit=limit, offset=offset)
+            total = db.get_post_count(category=None)
+            has_more = (offset + len(posts)) < total
 
         return jsonify({
             'posts': posts,
             'total': total,
             'limit': limit,
-            'offset': offset
+            'offset': offset,
+            'has_more': has_more,
+            'pagination_enabled': not is_filtered
         }), 200
 
     except Exception as e:
@@ -411,12 +425,14 @@ def saved_posts_ui():
         categories = db.get_categories()
 
         # Get selected category from query params
-        selected_category = request.args.get('category', 'all')
+        selected_category = (request.args.get('category') or 'all').strip()
+        is_filtered = selected_category.lower() != 'all'
+        category_filter = selected_category if is_filtered else None
 
         # Get posts
         raw_posts = db.get_posts(
-            category=None if selected_category == 'all' else selected_category,
-            limit=100
+            category=category_filter,
+            limit=None if is_filtered else 100
         )
         posts = enrich_posts(raw_posts)
 
@@ -424,7 +440,8 @@ def saved_posts_ui():
             'saved_posts.html',
             posts=posts,
             categories=categories,
-            selected_category=selected_category
+            selected_category=selected_category,
+            pagination_enabled=not is_filtered
         )
     except Exception as e:
         logger.error(f"Error rendering saved posts UI: {e}")

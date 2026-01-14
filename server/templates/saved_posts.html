@@ -516,7 +516,7 @@
     </div>
   </header>
 
-  <main class="page">
+  <main class="page" data-pagination-enabled="{{ 'true' if pagination_enabled else 'false' }}">
     <section class="filters-card">
       <div class="filter-group">
         <label for="categoryFilter">Category</label>
@@ -641,6 +641,8 @@
     function filterByCategory(category) {
       const url = new URL(window.location.href);
       url.searchParams.set('category', category);
+      url.searchParams.delete('offset');
+      url.searchParams.delete('limit');
       window.location.href = url.toString();
     }
 

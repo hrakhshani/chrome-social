@@ -36,6 +36,8 @@
   let scrollHandler = null;
   let scanRound = 1;
   let lastFrozenScrollTop = 0;
+  let hiddenBin = null;
+  const filteredPlaceholders = new Map();
 
   async function sendServerRequest(path, { method = 'GET', headers, body, timeout } = {}) {
     try {
@@ -102,6 +104,8 @@
     lastFrozenScrollTop = 0;
     warmupProgressFillEl = null;
     filterButtonsEl = null;
+    restoreAllFilteredPosts();
+    removeHiddenBin();
     if (observerThrottle) {
       clearTimeout(observerThrottle);
       observerThrottle = null;
@@ -247,7 +251,6 @@
   function freezeFeedProcessing() {
     lastFrozenScrollTop = Math.max(lastFrozenScrollTop, window.scrollY || 0);
     feedFrozen = true;
-    stopObserver();
     removeScrollListener();
     stopAutoScroll();
     updateContinueButtonState();
@@ -417,15 +420,24 @@
       btn.classList.toggle('is-active', isMatch);
     });
 
-    applyFilterToPosts();
+    applyFilterToPosts({ includeUnprocessed: true });
   }
 
-  function applyFilterToPosts() {
-    const posts = document.querySelectorAll('[data-lfc-post-id]');
+  function applyFilterToPosts({ includeUnprocessed = false } = {}) {
+    const posts = includeUnprocessed ? findPostElements() : document.querySelectorAll('[data-lfc-post-id]');
     posts.forEach(post => {
       const categoryId = normalizeCategoryId(post.dataset.lfcCategory);
-      const shouldShow = activeFilter === 'all' || categoryId === activeFilter;
-      post.style.display = shouldShow ? '' : 'none';
+      const processed = !!post.dataset.lfcPostId;
+      const matches = activeFilter === 'all'
+        ? true
+        : (processed && categoryId === activeFilter);
+
+      if (matches) {
+        restorePostElement(post);
+        post.style.display = '';
+      } else {
+        hidePostElement(post);
+      }
     });
   }
 
@@ -446,6 +458,51 @@
     const body = document.body;
     if (!body) return;
     body.classList.toggle('lfc-hide-content', !!state);
+  }
+
+  function ensureHiddenBin() {
+    if (hiddenBin && document.body.contains(hiddenBin)) return;
+    hiddenBin = document.createElement('div');
+    hiddenBin.className = 'lfc-hidden-bin';
+    hiddenBin.style.display = 'none';
+    document.body.appendChild(hiddenBin);
+  }
+
+  function removeHiddenBin() {
+    if (hiddenBin && hiddenBin.parentNode) {
+      hiddenBin.parentNode.removeChild(hiddenBin);
+    }
+    hiddenBin = null;
+  }
+
+  function hidePostElement(post) {
+    if (!post || filteredPlaceholders.has(post)) return;
+    const placeholder = document.createComment('lfc-hidden');
+    filteredPlaceholders.set(post, placeholder);
+    if (post.parentNode) {
+      post.parentNode.replaceChild(placeholder, post);
+    }
+    ensureHiddenBin();
+    hiddenBin.appendChild(post);
+  }
+
+  function restorePostElement(post) {
+    const placeholder = filteredPlaceholders.get(post);
+    if (!placeholder) return;
+    if (placeholder.parentNode) {
+      placeholder.parentNode.replaceChild(post, placeholder);
+    } else {
+      const parent = document.querySelector('main') || document.body;
+      parent.appendChild(post);
+    }
+    filteredPlaceholders.delete(post);
+  }
+
+  function restoreAllFilteredPosts() {
+    Array.from(filteredPlaceholders.keys()).forEach(post => {
+      restorePostElement(post);
+    });
+    filteredPlaceholders.clear();
   }
 
   function collectCategoryCounts() {
@@ -498,7 +555,7 @@
 
   function refreshFilterUI() {
     rebuildFilterButtons();
-    applyFilterToPosts();
+    applyFilterToPosts({ includeUnprocessed: true });
     updateContinueButtonState();
   }
 
@@ -517,7 +574,12 @@
 
   // ===== POST DETECTION =====
   function detectAndProcessPosts({ force = false } = {}) {
-    if ((!isEnabled || feedFrozen) && !force) return;
+    if ((!isEnabled || feedFrozen) && !force) {
+      if (activeFilter !== 'all') {
+        applyFilterToPosts({ includeUnprocessed: true });
+      }
+      return;
+    }
 
     const postElements = findPostElements();
     console.log(`[LinkedIn Categorizer] Found ${postElements.length} posts`);
@@ -835,16 +897,22 @@
   let observerThrottle = null;
 
   function startObserver() {
-    if (feedFrozen) return;
     stopObserver();
 
     feedObserver = new MutationObserver(() => {
-      if (observerThrottle || feedFrozen) return;
+      if (feedFrozen && activeFilter !== 'all') {
+        applyFilterToPosts({ includeUnprocessed: true });
+        return;
+      }
+
+      if (observerThrottle) return;
 
       observerThrottle = setTimeout(() => {
-        detectAndProcessPosts();
+        if (!feedFrozen) {
+          detectAndProcessPosts();
+        }
         observerThrottle = null;
-      }, 1000);
+      }, 800);
     });
 
     // Observe feed container
@@ -901,6 +969,7 @@
       document.querySelectorAll('[data-lfc-processed]').forEach(el => {
         delete el.dataset.lfcProcessed;
       });
+      restoreAllFilteredPosts();
       if (filterBarEl) {
         renderFilterBar();
       }

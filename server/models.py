@@ -135,6 +135,8 @@ class Database:
         """
         Retrieve posts, optionally filtered by category.
         Returns posts sorted by most recent first.
+
+        If limit is None, all matching posts are returned (no pagination).
         """
         session = self.get_session()
         try:
@@ -144,7 +146,9 @@ class Database:
                 query = query.filter(ClassifiedPost.category == category)
 
             query = query.order_by(ClassifiedPost.created_at.desc())
-            query = query.limit(limit).offset(offset)
+
+            if limit is not None:
+                query = query.limit(limit).offset(offset)
 
             posts = query.all()
             return [post.to_dict() for post in posts]
