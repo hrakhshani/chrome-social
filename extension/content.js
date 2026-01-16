@@ -135,6 +135,12 @@
   function getDefaultCategories() {
     return [
       {
+        id: 'promoted',
+        name: 'Promoted',
+        description: 'Sponsored content and advertisements',
+        examples: 'LinkedIn ads, sponsored posts'
+      },
+      {
         id: 'job-posting',
         name: 'Job Posting',
         description: 'Job opportunities, hiring announcements, career openings',
@@ -156,7 +162,7 @@
         id: 'personal-achievement',
         name: 'Personal Achievement',
         description: 'Career milestones, certifications, promotions, awards',
-        examples: 'thrilled to announce, happy to share, achieved, certified, promoted'
+        examples: 'thrilled to announce, happy to share, achieved, certified'
       }
     ];
   }
@@ -754,10 +760,13 @@
         '[data-test-comments-count]'
       ]);
 
+      // Check if post is promoted (LinkedIn ads)
+      const isPromoted = checkIfPromoted(element);
+
       // Generate stable ID
       const id = generatePostId(text, author, url);
 
-      return { id, text, author, url, authorImageUrl, likesCount, commentsCount };
+      return { id, text, author, url, authorImageUrl, likesCount, commentsCount, isPromoted };
     } catch (error) {
       console.error('[LinkedIn Categorizer] Error extracting post data:', error);
       return null;
@@ -814,6 +823,36 @@
     return Math.round(value);
   }
 
+  function checkIfPromoted(element) {
+    // Check for LinkedIn's "Promoted" indicator in the post header
+    // The indicator appears in .update-components-actor__sub-description
+    const subDescSelectors = [
+      '.update-components-actor__sub-description',
+      '.feed-shared-actor__sub-description'
+    ];
+
+    for (const selector of subDescSelectors) {
+      const subDescEl = element.querySelector(selector);
+      if (subDescEl) {
+        const text = (subDescEl.innerText || subDescEl.textContent || '').trim().toLowerCase();
+        if (text === 'promoted') {
+          return true;
+        }
+      }
+    }
+
+    // Also check aria-hidden spans that might contain "Promoted"
+    const hiddenSpans = element.querySelectorAll('.update-components-actor__sub-description span[aria-hidden="true"]');
+    for (const span of hiddenSpans) {
+      const text = (span.innerText || span.textContent || '').trim().toLowerCase();
+      if (text === 'promoted') {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   // ===== BATCH PROCESSING =====
   function scheduleBatchProcess() {
     if (batchTimer) {
@@ -845,7 +884,18 @@
 
   async function processPost(element, postData) {
     try {
-      const result = await classifyPost(postData);
+      let result;
+
+      // If post is flagged as promoted, skip LLM call and directly categorize
+      if (postData.isPromoted) {
+        result = {
+          category: 'Promoted',
+          category_id: 'promoted',
+          confidence: 1.0
+        };
+      } else {
+        result = await classifyPost(postData);
+      }
 
       // Cache result
       processedPosts.set(postData.id, {
@@ -915,6 +965,7 @@
   function getCategoryClass(category) {
     const categoryId = normalizeCategoryId(category);
     const colorMap = {
+      'promoted': 'lfc-badge-promoted',
       'job-posting': 'lfc-badge-job',
       'thought-leadership': 'lfc-badge-thought',
       'company-news': 'lfc-badge-news',
