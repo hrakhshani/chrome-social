@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "LinkedIn Feed Categorizer",
-  "version": "1.0.0",
-  "description": "Automatically categorize LinkedIn posts using local AI and overlay category labels",
+  "version": "2.0.0",
+  "description": "Automatically categorize LinkedIn posts using OpenAI and overlay category labels",
   "permissions": [
     "storage",
     "activeTab"
@@ -12,7 +12,7 @@
   },
   "host_permissions": [
     "https://www.linkedin.com/*",
-    "http://127.0.0.1:5000/*"
+    "https://api.openai.com/*"
   ],
   "content_scripts": [
     {

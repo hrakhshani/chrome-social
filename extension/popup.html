@@ -58,18 +58,35 @@
       font-size: 11px;
       text-align: center;
       margin-top: 12px;
-      opacity: 0.8;
+      opacity: 0.9;
+      padding: 8px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .status.warning {
+      background: rgba(251, 191, 36, 0.2);
+    }
+
+    .status.success {
+      background: rgba(16, 185, 129, 0.2);
+    }
+
+    .model-info {
+      font-size: 10px;
+      opacity: 0.7;
+      margin-top: 4px;
     }
   </style>
 </head>
 <body>
   <h1>LinkedIn Categorizer</h1>
-  <p>Automatically categorize LinkedIn posts using local AI.</p>
+  <p>Categorize LinkedIn posts using OpenAI.</p>
 
-  <button class="btn" id="openOptions">⚙️ Manage Categories</button>
-  <button class="btn" id="openSavedPosts">📊 View Saved Posts</button>
+  <button class="btn" id="openOptions">Settings</button>
+  <button class="btn" id="openSavedPosts">View Saved Posts</button>
 
-  <div class="status" id="status">Ready</div>
+  <div class="status" id="status">Checking status...</div>
 
   <script src="popup.js"></script>
 </body>

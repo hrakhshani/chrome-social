@@ -1,5 +1,5 @@
 // LinkedIn Feed Categorizer - Content Script
-// Detects posts, extracts content, classifies via local server, and overlays badges
+// Detects posts, extracts content, classifies via OpenAI, and overlays badges
 
 (function() {
   'use strict';
@@ -8,20 +8,20 @@
     BATCH_DELAY: 500, // ms to wait before processing batch
     MAX_CONCURRENT: 3,
     CACHE_EXPIRY: 3600000, // 1 hour
-    HEALTH_TIMEOUT: 3000,
-    REQUEST_TIMEOUT: 10000,
+    STATUS_TIMEOUT: 3000,
+    REQUEST_TIMEOUT: 30000,
     WARMUP_DURATION_MS: 50000, // time to auto-scroll and gather posts before freezing
     AUTO_SCROLL_INTERVAL_MS: 2000
   };
 
   let isEnabled = true;
+  let apiConfigured = false;
   let categories = [];
   let processedPosts = new Map(); // postId -> {category, confidence, timestamp}
   let pendingPosts = new Set();
   let processingQueue = [];
   let activeRequests = 0;
   let batchTimer = null;
-  let serverOnline = true;
   let warmupTimer = null;
   let autoScrollInterval = null;
   let warmupActive = false;
@@ -39,26 +39,32 @@
   let hiddenBin = null;
   const filteredPlaceholders = new Map();
 
-  async function sendServerRequest(path, { method = 'GET', headers, body, timeout } = {}) {
+  async function sendClassifyRequest(post) {
     try {
       const response = await chrome.runtime.sendMessage({
-        type: 'SERVER_REQUEST',
-        request: {
-          path,
-          method,
-          headers,
-          body,
-          timeout: timeout || CONFIG.REQUEST_TIMEOUT
-        }
+        type: 'CLASSIFY_POST',
+        post: post,
+        categories: categories
       });
       return response;
     } catch (error) {
-      console.warn('[LinkedIn Categorizer] Background request failed:', error.message);
+      console.warn('[LinkedIn Categorizer] Classification request failed:', error.message);
       return {
-        ok: false,
-        status: 0,
+        category: 'Error',
+        category_id: 'error',
+        confidence: 0,
         error: error.message
       };
+    }
+  }
+
+  async function checkApiStatus() {
+    try {
+      const response = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
+      return response;
+    } catch (error) {
+      console.warn('[LinkedIn Categorizer] Status check failed:', error.message);
+      return { configured: false, enabled: true };
     }
   }
 
@@ -78,8 +84,13 @@
       return;
     }
 
-    // Check server health
-    await checkServerHealth();
+    // Check API status
+    const status = await checkApiStatus();
+    apiConfigured = status.configured;
+
+    if (!apiConfigured) {
+      console.log('[LinkedIn Categorizer] API not configured - showing setup required badges');
+    }
 
     // Start observing feed
     startObserver();
@@ -150,52 +161,24 @@
     ];
   }
 
-  // ===== SERVER COMMUNICATION =====
-  async function checkServerHealth() {
-    const response = await sendServerRequest('/api/health', {
-      timeout: CONFIG.HEALTH_TIMEOUT
-    });
-
-    serverOnline = !!(response && response.ok);
-    if (serverOnline) {
-      console.log('[LinkedIn Categorizer] Server status: Online');
-    } else {
-      console.warn('[LinkedIn Categorizer] Server offline:', response?.error || `status ${response?.status}`);
-    }
-  }
-
+  // ===== CLASSIFICATION =====
   async function classifyPost(postData) {
-    if (!serverOnline) {
-      return { category: 'Offline', confidence: 0, offline: true };
+    if (!apiConfigured) {
+      return { category: 'Setup Required', category_id: 'setup-required', confidence: 0, needsSetup: true };
     }
 
     try {
-      const response = await sendServerRequest('/api/classify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: postData.text,
-          categories: categories,
-          post_id: postData.id,
-          author: postData.author,
-          author_image_url: postData.authorImageUrl,
-          likes_count: postData.likesCount,
-          comments_count: postData.commentsCount,
-          url: postData.url
-        })
-      });
+      const result = await sendClassifyRequest(postData);
 
-      if (!response || !response.ok) {
-        throw new Error(response?.error || `Server error: ${response?.status || 'unknown'}`);
+      if (result.error && result.category_id === 'setup-required') {
+        apiConfigured = false;
+        return { category: 'Setup Required', category_id: 'setup-required', confidence: 0, needsSetup: true };
       }
 
-      const result = response.data;
-      serverOnline = true;
       return result;
     } catch (error) {
       console.error('[LinkedIn Categorizer] Classification error:', error);
-      serverOnline = false;
-      return { category: 'Error', confidence: 0, offline: true };
+      return { category: 'Error', category_id: 'error', confidence: 0 };
     }
   }
 
@@ -351,7 +334,7 @@
     removeFilterBar();
 
     filterBarEl = document.createElement('div');
-    filterBarEl.className = 'lfc-filter-bar';
+    filterBarEl.className = 'lfc-filter-bar artdeco-card overflow-hidden mb2';
 
     const title = document.createElement('div');
     title.className = 'lfc-filter-title';
@@ -364,10 +347,50 @@
     rebuildFilterButtons();
 
     filterBarEl.appendChild(renderFilterActions());
-    document.body.appendChild(filterBarEl);
+
+    // Try to inject into LinkedIn's left sidebar
+    const inserted = injectIntoLeftSidebar(filterBarEl);
+    if (!inserted) {
+      // Fallback: append to body if sidebar not found
+      document.body.appendChild(filterBarEl);
+      filterBarEl.classList.add('lfc-filter-bar--floating');
+    }
 
     setActiveFilter(activeFilter);
     updateContinueButtonState();
+  }
+
+  function injectIntoLeftSidebar(element) {
+    // Find LinkedIn's left sidebar
+    const sidebar = document.querySelector('[role="region"][aria-label="Side Bar"]');
+    if (!sidebar) return false;
+
+    // Find the card with "Post impressions" (the growth widgets card)
+    const growthWidgetsCard = sidebar.querySelector('.feed-left-nav-growth-widgets__entity-list-item')?.closest('.artdeco-card');
+
+    if (growthWidgetsCard && growthWidgetsCard.parentNode) {
+      // Insert after the growth widgets card (which contains Post impressions)
+      growthWidgetsCard.parentNode.insertBefore(element, growthWidgetsCard.nextSibling);
+      return true;
+    }
+
+    // Fallback: find any artdeco-card in sidebar and insert after the second one
+    const cards = sidebar.querySelectorAll('.artdeco-card');
+    if (cards.length >= 2) {
+      const targetCard = cards[1]; // Second card (index 1) - usually the one with profile viewers/post impressions
+      if (targetCard.parentNode) {
+        targetCard.parentNode.insertBefore(element, targetCard.nextSibling);
+        return true;
+      }
+    }
+
+    // Last fallback: append to sidebar
+    if (sidebar) {
+      sidebar.appendChild(element);
+      return true;
+    }
+
+    return false;
   }
 
   function createFilterButton(id, label) {
@@ -596,7 +619,7 @@
       // Check cache
       const cached = processedPosts.get(postData.id);
       if (cached && (Date.now() - cached.timestamp < CONFIG.CACHE_EXPIRY)) {
-        overlayBadge(element, cached.category, cached.confidence);
+        overlayBadge(element, cached.category, cached.confidence, cached.needsSetup);
         return;
       }
 
@@ -709,7 +732,7 @@
         const bgEl = element.querySelector('.feed-shared-actor__avatar, .update-components-actor__image');
         if (bgEl) {
           const bg = window.getComputedStyle(bgEl).backgroundImage;
-          const match = bg && bg.match(/url\\(["']?(.*?)["']?\\)/);
+          const match = bg && bg.match(/url\(["']?(.*?)["']?\)/);
           if (match && match[1]) {
             authorImageUrl = match[1];
           }
@@ -781,8 +804,8 @@
 
   function parseCount(text) {
     if (!text) return 0;
-    const cleaned = text.replace(/[,\\s]/g, '').toLowerCase();
-    const match = cleaned.match(/(\\d+(?:\\.\\d+)?)([km]?)/);
+    const cleaned = text.replace(/[,\s]/g, '').toLowerCase();
+    const match = cleaned.match(/(\d+(?:\.\d+)?)([km]?)/);
     if (!match) return 0;
     let value = parseFloat(match[1]);
     const suffix = match[2];
@@ -827,13 +850,14 @@
       // Cache result
       processedPosts.set(postData.id, {
         category: result.category,
+        category_id: result.category_id,
         confidence: result.confidence || 0,
         timestamp: Date.now(),
-        offline: result.offline
+        needsSetup: result.needsSetup
       });
 
       // Overlay badge
-      overlayBadge(element, result.category, result.confidence || 0, result.offline);
+      overlayBadge(element, result.category, result.confidence || 0, result.needsSetup);
     } catch (error) {
       console.error('[LinkedIn Categorizer] Error processing post:', error);
       overlayBadge(element, 'Error', 0, false);
@@ -841,7 +865,7 @@
   }
 
   // ===== BADGE OVERLAY =====
-  function overlayBadge(element, category, confidence, offline = false) {
+  function overlayBadge(element, category, confidence, needsSetup = false) {
     // Remove existing badge
     const existing = element.querySelector('.lfc-badge');
     if (existing) {
@@ -854,12 +878,16 @@
     let displayText = category;
     let badgeClass = 'lfc-badge-default';
 
-    if (offline) {
-      badgeClass = 'lfc-badge-offline';
-      displayText = '⚠ Offline';
-    } else if (category === 'Error') {
+    if (needsSetup) {
+      badgeClass = 'lfc-badge-setup';
+      displayText = 'Setup Required';
+      badge.style.cursor = 'pointer';
+      badge.addEventListener('click', () => {
+        chrome.runtime.openOptionsPage();
+      });
+    } else if (category === 'Error' || category === 'API Error') {
       badgeClass = 'lfc-badge-error';
-      displayText = '⚠ Error';
+      displayText = 'Error';
     } else if (category === 'Uncategorized') {
       badgeClass = 'lfc-badge-uncategorized';
       displayText = 'Uncategorized';
@@ -869,7 +897,9 @@
 
     badge.className = `lfc-badge ${badgeClass}`;
     badge.textContent = displayText;
-    badge.title = `Category: ${category}\nConfidence: ${(confidence * 100).toFixed(1)}%`;
+    badge.title = needsSetup
+      ? 'Click to configure OpenAI API key'
+      : `Category: ${category}\nConfidence: ${(confidence * 100).toFixed(1)}%`;
 
     // Position badge
     element.style.position = 'relative';
@@ -958,7 +988,7 @@
   }
 
   // ===== STORAGE LISTENER =====
-  chrome.storage.onChanged.addListener((changes, namespace) => {
+  chrome.storage.onChanged.addListener((changes) => {
     if (changes.categories) {
       categories = changes.categories.newValue || getDefaultCategories();
       console.log('[LinkedIn Categorizer] Categories updated');

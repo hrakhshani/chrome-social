@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Saved Posts - LinkedIn Categorizer</title>
+  <link rel="stylesheet" href="saved-posts.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Saved Posts</h1>
+      <p class="subtitle">Your classified LinkedIn posts</p>
+    </header>
+
+    <div class="controls">
+      <div class="filter-section">
+        <label for="categoryFilter">Filter by category:</label>
+        <select id="categoryFilter">
+          <option value="">All Categories</option>
+        </select>
+      </div>
+
+      <div class="actions-section">
+        <button id="exportBtn" class="btn btn-secondary">Export JSON</button>
+        <button id="clearBtn" class="btn btn-danger">Clear All</button>
+      </div>
+    </div>
+
+    <div id="postsContainer" class="posts-container">
+      <div class="loading">Loading posts...</div>
+    </div>
+
+    <div id="pagination" class="pagination hidden">
+      <button id="loadMoreBtn" class="btn btn-primary">Load More</button>
+    </div>
+
+    <div id="emptyState" class="empty-state hidden">
+      <div class="empty-icon">📭</div>
+      <h3>No saved posts yet</h3>
+      <p>Posts will appear here as you browse LinkedIn with the categorizer enabled.</p>
+    </div>
+  </div>
+
+  <script src="saved-posts.js"></script>
+</body>
+</html>

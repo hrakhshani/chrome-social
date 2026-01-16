@@ -29,6 +29,7 @@ const DEFAULT_CATEGORIES = [
 
 let categories = [];
 let editingCategoryId = null;
+let apiKeyVisible = false;
 
 // ===== INITIALIZATION =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -39,14 +40,24 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 async function loadSettings() {
   try {
-    const data = await chrome.storage.sync.get(['categories', 'enabled', 'serverUrl']);
-    categories = data.categories || DEFAULT_CATEGORIES;
+    // Load sync settings
+    const syncData = await chrome.storage.sync.get(['categories', 'enabled', 'openaiModel', 'savePosts']);
+    categories = syncData.categories || DEFAULT_CATEGORIES;
 
     const enabledCheckbox = document.getElementById('enableExtension');
-    enabledCheckbox.checked = data.enabled !== false;
+    enabledCheckbox.checked = syncData.enabled !== false;
 
-    const serverUrlInput = document.getElementById('serverUrl');
-    serverUrlInput.value = data.serverUrl || 'http://127.0.0.1:5000';
+    const savePostsCheckbox = document.getElementById('savePosts');
+    savePostsCheckbox.checked = syncData.savePosts !== false;
+
+    const modelSelect = document.getElementById('modelSelect');
+    modelSelect.value = syncData.openaiModel || 'gpt-4o-mini';
+
+    // Load local settings (API key stored locally for security)
+    const localData = await chrome.storage.local.get(['openaiApiKey']);
+    const apiKeyInput = document.getElementById('apiKey');
+    apiKeyInput.value = localData.openaiApiKey || '';
+
   } catch (error) {
     console.error('Error loading settings:', error);
     categories = DEFAULT_CATEGORIES;
@@ -115,7 +126,10 @@ function attachEventListeners() {
   document.getElementById('resetDefaults').addEventListener('click', resetToDefaults);
 
   // Test connection
-  document.getElementById('testConnection').addEventListener('click', testServerConnection);
+  document.getElementById('testConnection').addEventListener('click', testApiConnection);
+
+  // Toggle API key visibility
+  document.getElementById('toggleApiKey').addEventListener('click', toggleApiKeyVisibility);
 
   // Add category
   document.getElementById('addCategory').addEventListener('click', openAddCategoryModal);
@@ -130,8 +144,7 @@ function attachEventListeners() {
 
   // Open saved posts
   document.getElementById('openSavedPosts').addEventListener('click', () => {
-    const serverUrl = document.getElementById('serverUrl').value;
-    window.open(`${serverUrl}/ui/saved-posts`, '_blank');
+    chrome.tabs.create({ url: chrome.runtime.getURL('saved-posts.html') });
   });
 
   // Close modal on outside click
@@ -140,6 +153,61 @@ function attachEventListeners() {
       closeModal();
     }
   });
+}
+
+// ===== API KEY MANAGEMENT =====
+function toggleApiKeyVisibility() {
+  const apiKeyInput = document.getElementById('apiKey');
+  const eyeIcon = document.getElementById('eyeIcon');
+
+  apiKeyVisible = !apiKeyVisible;
+
+  if (apiKeyVisible) {
+    apiKeyInput.type = 'text';
+    eyeIcon.innerHTML = `
+      <path d="M13.359 11.238C15.06 9.72 16 8 16 8s-3-5.5-8-5.5a7.028 7.028 0 0 0-2.79.588l.77.771A5.944 5.944 0 0 1 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.134 13.134 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755-.165.165-.337.328-.517.486l.708.709z"/>
+      <path d="M11.297 9.176a3.5 3.5 0 0 0-4.474-4.474l.823.823a2.5 2.5 0 0 1 2.829 2.829l.822.822zm-2.943 1.299.822.822a3.5 3.5 0 0 1-4.474-4.474l.823.823a2.5 2.5 0 0 0 2.829 2.829z"/>
+      <path d="M3.35 5.47c-.18.16-.353.322-.518.487A13.134 13.134 0 0 0 1.172 8l.195.288c.335.48.83 1.12 1.465 1.755C4.121 11.332 5.881 12.5 8 12.5c.716 0 1.39-.133 2.02-.36l.77.772A7.029 7.029 0 0 1 8 13.5C3 13.5 0 8 0 8s.939-1.721 2.641-3.238l.708.709zm10.296 8.884-12-12 .708-.708 12 12-.708.708z"/>
+    `;
+  } else {
+    apiKeyInput.type = 'password';
+    eyeIcon.innerHTML = `
+      <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8zM1.173 8a13.133 13.133 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.133 13.133 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5c-2.12 0-3.879-1.168-5.168-2.457A13.134 13.134 0 0 1 1.172 8z"/>
+      <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0z"/>
+    `;
+  }
+}
+
+async function testApiConnection() {
+  const statusEl = document.getElementById('connectionStatus');
+  const apiKey = document.getElementById('apiKey').value.trim();
+
+  if (!apiKey) {
+    statusEl.textContent = 'Please enter an API key';
+    statusEl.className = 'status-text status-error';
+    return;
+  }
+
+  statusEl.textContent = 'Testing...';
+  statusEl.className = 'status-text';
+
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: 'VALIDATE_API_KEY',
+      apiKey: apiKey
+    });
+
+    if (response.valid) {
+      statusEl.textContent = 'API key is valid';
+      statusEl.className = 'status-text status-success';
+    } else {
+      statusEl.textContent = response.error || 'Invalid API key';
+      statusEl.className = 'status-text status-error';
+    }
+  } catch (error) {
+    statusEl.textContent = 'Connection failed: ' + error.message;
+    statusEl.className = 'status-text status-error';
+  }
 }
 
 // ===== CATEGORY MANAGEMENT =====
@@ -243,12 +311,21 @@ function handleCategoryAction(e) {
 async function saveAllSettings() {
   try {
     const enabled = document.getElementById('enableExtension').checked;
-    const serverUrl = document.getElementById('serverUrl').value;
+    const savePosts = document.getElementById('savePosts').checked;
+    const model = document.getElementById('modelSelect').value;
+    const apiKey = document.getElementById('apiKey').value.trim();
 
+    // Save sync settings
     await chrome.storage.sync.set({
       categories: categories,
       enabled: enabled,
-      serverUrl: serverUrl
+      openaiModel: model,
+      savePosts: savePosts
+    });
+
+    // Save API key locally (more secure)
+    await chrome.storage.local.set({
+      openaiApiKey: apiKey
     });
 
     showStatus('Settings saved successfully!', 'success');
@@ -266,34 +343,6 @@ async function resetToDefaults() {
   categories = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
   renderCategories();
   await persistCategories('Reset to default categories');
-}
-
-// ===== SERVER CONNECTION TEST =====
-async function testServerConnection() {
-  const statusEl = document.getElementById('connectionStatus');
-  const serverUrl = document.getElementById('serverUrl').value;
-
-  statusEl.textContent = 'Testing...';
-  statusEl.className = 'status-text';
-
-  try {
-    const response = await fetch(`${serverUrl}/api/health`, {
-      method: 'GET',
-      signal: AbortSignal.timeout(5000)
-    });
-
-    if (response.ok) {
-      const data = await response.json();
-      statusEl.textContent = `✓ Connected (${data.status})`;
-      statusEl.className = 'status-text status-success';
-    } else {
-      statusEl.textContent = `✗ Server error: ${response.status}`;
-      statusEl.className = 'status-text status-error';
-    }
-  } catch (error) {
-    statusEl.textContent = `✗ Connection failed: ${error.message}`;
-    statusEl.className = 'status-text status-error';
-  }
 }
 
 // ===== UI HELPERS =====

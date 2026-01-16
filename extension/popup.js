@@ -4,37 +4,38 @@ document.getElementById('openOptions').addEventListener('click', () => {
   chrome.runtime.openOptionsPage();
 });
 
-document.getElementById('openSavedPosts').addEventListener('click', async () => {
-  const data = await chrome.storage.sync.get(['serverUrl']);
-  const serverUrl = data.serverUrl || 'http://127.0.0.1:5000';
-  chrome.tabs.create({ url: `${serverUrl}/ui/saved-posts` });
+document.getElementById('openSavedPosts').addEventListener('click', () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL('saved-posts.html') });
 });
 
-// Check server status
+// Check status
 async function checkStatus() {
   const statusEl = document.getElementById('status');
-  const data = await chrome.storage.sync.get(['serverUrl', 'enabled']);
-  const serverUrl = data.serverUrl || 'http://127.0.0.1:5000';
-  const enabled = data.enabled !== false;
-
-  if (!enabled) {
-    statusEl.textContent = '⚠️ Extension disabled';
-    return;
-  }
 
   try {
-    const response = await fetch(`${serverUrl}/api/health`, {
-      method: 'GET',
-      signal: AbortSignal.timeout(3000)
-    });
+    const response = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
+    const syncData = await chrome.storage.sync.get(['enabled']);
+    const enabled = syncData.enabled !== false;
 
-    if (response.ok) {
-      statusEl.textContent = '✓ Server online';
-    } else {
-      statusEl.textContent = '⚠️ Server error';
+    if (!enabled) {
+      statusEl.textContent = 'Extension disabled';
+      statusEl.className = 'status warning';
+      return;
     }
+
+    if (!response.configured) {
+      statusEl.innerHTML = 'API key not configured<br><span class="model-info">Click Settings to add your OpenAI key</span>';
+      statusEl.className = 'status warning';
+      return;
+    }
+
+    const modelName = response.model || 'gpt-4o-mini';
+    statusEl.innerHTML = `Ready<br><span class="model-info">Model: ${modelName}</span>`;
+    statusEl.className = 'status success';
+
   } catch (error) {
-    statusEl.textContent = '⚠️ Server offline';
+    statusEl.textContent = 'Error checking status';
+    statusEl.className = 'status warning';
   }
 }
 
