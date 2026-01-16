@@ -50,7 +50,7 @@ def initialize_classifier():
         logger.info("Initializing embeddings classifier...")
         try:
             classifier = EmbeddingClassifier(
-                model_name='all-MiniLM-L6-v2',
+                model_name='Qwen/Qwen3-Embedding-4B',
                 confidence_threshold=0.01
             )
             logger.info("Classifier initialized successfully")

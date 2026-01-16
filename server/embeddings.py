@@ -14,12 +14,12 @@ class EmbeddingClassifier:
     Uses local embeddings model to classify text into categories.
     """
 
-    def __init__(self, model_name='all-MiniLM-L6-v2', confidence_threshold=0.01):
+    def __init__(self, model_name='Qwen/Qwen3-Embedding-4B', confidence_threshold=0.01):
         """
         Initialize the classifier with a local embeddings model.
 
         Args:
-            model_name: SentenceTransformers model name (default: all-MiniLM-L6-v2)
+            model_name: SentenceTransformers model name (default: Qwen/Qwen3-Embedding-4B)
             confidence_threshold: Minimum similarity score to consider a match
         """
         self.model_name = model_name
@@ -31,7 +31,11 @@ class EmbeddingClassifier:
         """Load the embeddings model"""
         try:
             logger.info(f"Loading embeddings model: {self.model_name}")
-            self.model = SentenceTransformer(self.model_name)
+            self.model = SentenceTransformer(
+                self.model_name,
+                model_kwargs={"torch_dtype": "auto"},
+                tokenizer_kwargs={"padding_side": "left"},
+            )
             logger.info("Model loaded successfully")
         except Exception as e:
             logger.error(f"Error loading model: {e}")
@@ -92,7 +96,9 @@ class EmbeddingClassifier:
                 category_texts.append(cat_text)
 
             # Generate embeddings
-            text_embedding = self.model.encode([text])[0]
+            # Use prompt_name="query" for text being classified (Qwen3 is instruction-aware)
+            text_embedding = self.model.encode([text], prompt_name="query")[0]
+            # Documents (categories) don't need a prompt
             category_embeddings = self.model.encode(category_texts)
 
             # Calculate cosine similarities
@@ -154,7 +160,9 @@ class EmbeddingClassifier:
             texts = [text.strip()[:2000] for text in texts]
 
             # Generate embeddings (batch)
-            text_embeddings = self.model.encode(texts)
+            # Use prompt_name="query" for texts being classified (Qwen3 is instruction-aware)
+            text_embeddings = self.model.encode(texts, prompt_name="query")
+            # Documents (categories) don't need a prompt
             category_embeddings = self.model.encode(category_texts)
 
             # Calculate similarities for all texts
