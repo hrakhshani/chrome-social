@@ -147,6 +147,230 @@ body.lfc-hide-content > *:not(.lfc-screen-overlay) {
   color: #0b2e1f;
 }
 
+/* Timer adjustment controls */
+.lfc-timer-controls {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lfc-timer-label {
+  font-size: 13px;
+  opacity: 0.9;
+  font-weight: 500;
+}
+
+.lfc-timer-presets {
+  display: flex;
+  gap: 6px;
+}
+
+.lfc-timer-preset-btn {
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.lfc-timer-preset-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.lfc-timer-preset-btn.is-active {
+  background: rgba(255, 255, 255, 0.95);
+  color: #0a66c2;
+  border-color: transparent;
+}
+
+/* Custom time input */
+.lfc-timer-custom-input {
+  width: 50px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  transition: all 0.2s ease;
+}
+
+.lfc-timer-custom-input::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.lfc-timer-custom-input:hover {
+  background: rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.lfc-timer-custom-input:focus {
+  outline: none;
+  background: rgba(255, 255, 255, 0.3);
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+.lfc-session-banner {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 9000;
+  background: #0a66c2;
+  color: #ffffff;
+  padding: 12px 14px;
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  max-width: 360px;
+  display: grid;
+  gap: 8px;
+}
+
+.lfc-session-banner__text {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.lfc-session-banner__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lfc-session-banner__label {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.lfc-session-banner__presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lfc-session-banner__preset {
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.lfc-session-banner__preset:hover {
+  background: rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.lfc-session-banner__preset.is-active {
+  background: #ffffff;
+  color: #0a66c2;
+  border-color: transparent;
+}
+
+.lfc-session-banner__input {
+  width: 64px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.lfc-session-banner__resume {
+  background: #ffffff;
+  border: none;
+  color: #0a66c2;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lfc-session-banner__resume:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2);
+}
+
+.lfc-timer-custom-input.is-active {
+  background: rgba(255, 255, 255, 0.95);
+  color: #0a66c2;
+  border-color: transparent;
+}
+
+/* Hide number input spinners */
+.lfc-timer-custom-input::-webkit-outer-spin-button,
+.lfc-timer-custom-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.lfc-timer-custom-input[type=number] {
+  -moz-appearance: textfield;
+}
+
+/* Action buttons container */
+.lfc-warmup-actions {
+  margin-top: 16px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lfc-skip-session-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.9);
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.lfc-skip-session-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.6);
+  color: #ffffff;
+}
+
+.lfc-start-now-btn {
+  background: rgba(255, 255, 255, 0.95);
+  border: none;
+  color: #0a66c2;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.lfc-start-now-btn:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
 /* Filter bar - inline in LinkedIn's left sidebar */
 .lfc-filter-bar {
   position: static;
@@ -203,4 +427,41 @@ body.lfc-hide-content > *:not(.lfc-screen-overlay) {
   color: #ffffff;
   border-color: #0a66c2;
   box-shadow: 0 6px 16px rgba(10, 102, 194, 0.3);
+}
+
+/* Filter actions (continue button) */
+.lfc-filter-actions {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.lfc-filter-continue {
+  width: 100%;
+  background: #0a66c2;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.lfc-filter-continue:hover:not(:disabled) {
+  background: #004182;
+}
+
+.lfc-filter-continue:disabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+}
+
+/* Hidden bin for filtered posts */
+.lfc-hidden-bin {
+  display: none !important;
+  visibility: hidden !important;
+  position: absolute !important;
+  left: -9999px !important;
 }

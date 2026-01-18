@@ -416,6 +416,11 @@ async function exportData() {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const { type } = message;
 
+  if (type === 'OPEN_OPTIONS_PAGE') {
+    chrome.runtime.openOptionsPage();
+    return false;
+  }
+
   if (type === 'CLASSIFY_POST') {
     handleClassifyPost(message).then(sendResponse);
     return true;

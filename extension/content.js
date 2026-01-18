@@ -14,6 +14,17 @@
     AUTO_SCROLL_INTERVAL_MS: 2000
   };
 
+  const SESSION_STORAGE_KEYS = {
+    SKIP: 'lfcSessionSkipped'
+  };
+
+  const TIMER_PRESETS = [
+    { label: '30s', value: 30000 },
+    { label: '50s', value: 50000 },
+    { label: '90s', value: 90000 },
+    { label: '2m', value: 120000 }
+  ];
+
   let isEnabled = true;
   let apiConfigured = false;
   let categories = [];
@@ -32,12 +43,63 @@
   let filterButtonsEl = null;
   let warmupOverlayEl = null;
   let warmupProgressFillEl = null;
+  let sessionBannerEl = null;
   let activeFilter = 'all';
   let scrollHandler = null;
   let scanRound = 1;
   let lastFrozenScrollTop = 0;
   let hiddenBin = null;
   const filteredPlaceholders = new Map();
+  let sessionSkipped = false; // Track if user skipped extension for this session
+  let currentWarmupDuration = CONFIG.WARMUP_DURATION_MS; // Adjustable warmup duration
+  let observerThrottle = null;
+  let scrollThrottle = null;
+
+  // Load saved warmup duration preference
+  async function loadWarmupDurationPreference() {
+    try {
+      const result = await chrome.storage.sync.get(['warmupDuration']);
+      if (result.warmupDuration && typeof result.warmupDuration === 'number') {
+        currentWarmupDuration = result.warmupDuration;
+        console.log(`[LinkedIn Categorizer] Loaded warmup duration preference: ${currentWarmupDuration / 1000}s`);
+      }
+    } catch (error) {
+      console.warn('[LinkedIn Categorizer] Could not load warmup duration preference:', error);
+    }
+  }
+
+  // Save warmup duration preference
+  async function saveWarmupDurationPreference(durationMs) {
+    try {
+      await chrome.storage.sync.set({ warmupDuration: durationMs });
+      console.log(`[LinkedIn Categorizer] Saved warmup duration preference: ${durationMs / 1000}s`);
+    } catch (error) {
+      console.warn('[LinkedIn Categorizer] Could not save warmup duration preference:', error);
+    }
+  }
+
+  function loadSessionSkipState() {
+    try {
+      const stored = sessionStorage.getItem(SESSION_STORAGE_KEYS.SKIP);
+      sessionSkipped = stored === 'true';
+    } catch (error) {
+      console.warn('[LinkedIn Categorizer] Could not read session skip flag:', error);
+      sessionSkipped = false;
+    }
+  }
+
+  function persistSessionSkipState(value) {
+    sessionSkipped = value;
+    try {
+      if (value) {
+        sessionStorage.setItem(SESSION_STORAGE_KEYS.SKIP, 'true');
+      } else {
+        sessionStorage.removeItem(SESSION_STORAGE_KEYS.SKIP);
+      }
+    } catch (error) {
+      console.warn('[LinkedIn Categorizer] Could not persist session skip flag:', error);
+    }
+  }
 
   async function sendClassifyRequest(post) {
     try {
@@ -72,6 +134,18 @@
   async function init() {
     console.log('[LinkedIn Categorizer] Initializing...');
 
+    loadSessionSkipState();
+
+    // Load warmup duration preference first
+    await loadWarmupDurationPreference();
+
+    // Check if session was skipped
+    if (sessionSkipped) {
+      console.log('[LinkedIn Categorizer] Session skipped by user');
+      showSessionSkipBanner();
+      return;
+    }
+
     resetRuntimeState();
 
     // Load settings
@@ -101,7 +175,11 @@
     setTimeout(() => detectAndProcessPosts(), 500);
   }
 
-  function resetRuntimeState() {
+  function skipSession() {
+    persistSessionSkipState(true);
+    console.log('[LinkedIn Categorizer] Extension skipped for this session');
+
+    // Stop all active processes first
     clearTimeout(warmupTimer);
     clearInterval(autoScrollInterval);
     clearInterval(countdownInterval);
@@ -110,11 +188,60 @@
     countdownInterval = null;
     warmupActive = false;
     feedFrozen = false;
+
+    // Remove overlay immediately
+    if (warmupOverlayEl) {
+      warmupOverlayEl.remove();
+      warmupOverlayEl = null;
+      warmupProgressFillEl = null;
+    }
+
+    // Remove body obscuring class
+    setBodyObscured(false);
+
+    // Stop observers
+    stopObserver();
+    removeScrollListener();
+    removeFilterBar();
+
+    // Clean up any existing badges
+    document.querySelectorAll('.lfc-badge').forEach(badge => badge.remove());
+    document.querySelectorAll('[data-lfc-processed]').forEach(el => {
+      delete el.dataset.lfcProcessed;
+      delete el.dataset.lfcPostId;
+      delete el.dataset.lfcCategory;
+      delete el.dataset.lfcCategoryLabel;
+    });
+
+    // Restore any filtered posts
+    restoreAllFilteredPosts();
+    removeHiddenBin();
+    showSessionSkipBanner();
+  }
+
+  function resetRuntimeState() {
+    clearTimeout(warmupTimer);
+    clearInterval(autoScrollInterval);
+    clearInterval(countdownInterval);
+    clearTimeout(batchTimer);
+    warmupTimer = null;
+    autoScrollInterval = null;
+    countdownInterval = null;
+    batchTimer = null;
+    warmupActive = false;
+    feedFrozen = false;
     activeFilter = 'all';
     scanRound = 1;
     lastFrozenScrollTop = 0;
     warmupProgressFillEl = null;
     filterButtonsEl = null;
+
+    // Clear processing state
+    processedPosts.clear();
+    pendingPosts.clear();
+    processingQueue.length = 0;
+    activeRequests = 0;
+
     restoreAllFilteredPosts();
     removeHiddenBin();
     if (observerThrottle) {
@@ -129,6 +256,7 @@
     removeScrollListener();
     removeWarmupOverlay();
     removeFilterBar();
+    removeSessionSkipBanner();
     setBodyObscured(false);
   }
 
@@ -194,13 +322,20 @@
 
     warmupActive = true;
     scanRound = continuation ? scanRound + 1 : 1;
-    showWarmupOverlay(CONFIG.WARMUP_DURATION_MS, { continuation });
+    showWarmupOverlay(currentWarmupDuration, { continuation });
     startAutoScroll();
 
     warmupTimer = setTimeout(() => {
       endWarmupSequence();
-    }, CONFIG.WARMUP_DURATION_MS);
+    }, currentWarmupDuration);
     updateContinueButtonState();
+  }
+
+  function setWarmupDuration(durationMs) {
+    currentWarmupDuration = durationMs;
+    console.log(`[LinkedIn Categorizer] Warmup duration set to ${durationMs / 1000}s`);
+    // Save preference for future sessions
+    saveWarmupDurationPreference(durationMs);
   }
 
   function startAutoScroll() {
@@ -271,9 +406,108 @@
     progressBar.appendChild(progressFill);
     warmupProgressFillEl = progressFill;
 
+    // Timer adjustment controls
+    const timerControls = document.createElement('div');
+    timerControls.className = 'lfc-timer-controls';
+
+    const timerLabel = document.createElement('span');
+    timerLabel.className = 'lfc-timer-label';
+    timerLabel.textContent = 'Adjust time:';
+
+    const timerPresets = document.createElement('div');
+    timerPresets.className = 'lfc-timer-presets';
+
+    // Check if current duration matches a preset
+    const isCustomDuration = !TIMER_PRESETS.some(p => p.value === currentWarmupDuration);
+
+    TIMER_PRESETS.forEach(preset => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lfc-timer-preset-btn';
+      if (preset.value === currentWarmupDuration) {
+        btn.classList.add('is-active');
+      }
+      btn.textContent = preset.label;
+      btn.addEventListener('click', () => {
+        // Update active state
+        timerPresets.querySelectorAll('.lfc-timer-preset-btn').forEach(b => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        customInput.classList.remove('is-active');
+        // Restart warmup with new duration
+        restartWarmupWithDuration(preset.value, continuation);
+      });
+      timerPresets.appendChild(btn);
+    });
+
+    // Custom time input
+    const customInput = document.createElement('input');
+    customInput.type = 'number';
+    customInput.className = 'lfc-timer-custom-input';
+    customInput.placeholder = 'sec';
+    customInput.min = '10';
+    customInput.max = '300';
+    customInput.title = 'Enter custom duration (10-300 seconds)';
+    if (isCustomDuration) {
+      customInput.value = Math.round(currentWarmupDuration / 1000);
+      customInput.classList.add('is-active');
+    }
+
+    customInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const seconds = parseInt(customInput.value, 10);
+        if (seconds >= 10 && seconds <= 300) {
+          timerPresets.querySelectorAll('.lfc-timer-preset-btn').forEach(b => b.classList.remove('is-active'));
+          customInput.classList.add('is-active');
+          restartWarmupWithDuration(seconds * 1000, continuation);
+        }
+      }
+    });
+
+    customInput.addEventListener('blur', () => {
+      const seconds = parseInt(customInput.value, 10);
+      if (seconds >= 10 && seconds <= 300) {
+        timerPresets.querySelectorAll('.lfc-timer-preset-btn').forEach(b => b.classList.remove('is-active'));
+        customInput.classList.add('is-active');
+        restartWarmupWithDuration(seconds * 1000, continuation);
+      }
+    });
+
+    timerPresets.appendChild(customInput);
+
+    timerControls.appendChild(timerLabel);
+    timerControls.appendChild(timerPresets);
+
+    // Action buttons container
+    const actionsContainer = document.createElement('div');
+    actionsContainer.className = 'lfc-warmup-actions';
+
+    // Skip session button
+    const skipBtn = document.createElement('button');
+    skipBtn.type = 'button';
+    skipBtn.className = 'lfc-skip-session-btn';
+    skipBtn.textContent = 'Skip for this session';
+    skipBtn.addEventListener('click', () => {
+      skipSession();
+    });
+
+    // Start now button (end warmup immediately)
+    const startNowBtn = document.createElement('button');
+    startNowBtn.type = 'button';
+    startNowBtn.className = 'lfc-start-now-btn';
+    startNowBtn.textContent = 'Start now';
+    startNowBtn.addEventListener('click', () => {
+      endWarmupSequence();
+    });
+
+    actionsContainer.appendChild(skipBtn);
+    actionsContainer.appendChild(startNowBtn);
+
     card.appendChild(title);
     card.appendChild(countdownEl);
     card.appendChild(progressBar);
+    card.appendChild(timerControls);
+    card.appendChild(actionsContainer);
     warmupOverlayEl.appendChild(card);
     document.body.appendChild(warmupOverlayEl);
     setBodyObscured(true);
@@ -306,6 +540,29 @@
     }, 1000);
   }
 
+  function restartWarmupWithDuration(newDurationMs, continuation = false) {
+    // Clear existing warmup timer
+    clearTimeout(warmupTimer);
+    clearInterval(countdownInterval);
+    stopAutoScroll();
+
+    // Update duration
+    setWarmupDuration(newDurationMs);
+
+    // Remove current overlay and restart
+    removeWarmupOverlay();
+    warmupActive = false;
+
+    // Start fresh warmup with new duration
+    warmupActive = true;
+    showWarmupOverlay(newDurationMs, { continuation });
+    startAutoScroll();
+
+    warmupTimer = setTimeout(() => {
+      endWarmupSequence();
+    }, newDurationMs);
+  }
+
   function removeWarmupOverlay(showReadyMessage = false) {
     if (countdownInterval) {
       clearInterval(countdownInterval);
@@ -334,6 +591,98 @@
         warmupProgressFillEl = null;
       }
     }
+  }
+
+  function showSessionSkipBanner() {
+    removeSessionSkipBanner();
+    if (!document.body) return;
+
+    sessionBannerEl = document.createElement('div');
+    sessionBannerEl.className = 'lfc-session-banner';
+
+    const text = document.createElement('div');
+    text.className = 'lfc-session-banner__text';
+    text.textContent = 'LinkedIn Categorizer is paused for this session.';
+
+    const controls = document.createElement('div');
+    controls.className = 'lfc-session-banner__controls';
+
+    const label = document.createElement('span');
+    label.className = 'lfc-session-banner__label';
+    label.textContent = 'Warmup time';
+
+    const presets = document.createElement('div');
+    presets.className = 'lfc-session-banner__presets';
+
+    const timeInput = document.createElement('input');
+    timeInput.type = 'number';
+    timeInput.className = 'lfc-session-banner__input';
+    timeInput.min = '10';
+    timeInput.max = '300';
+    timeInput.value = Math.round(currentWarmupDuration / 1000);
+    timeInput.title = 'Warmup seconds (10-300)';
+
+    const updatePresetHighlight = (activeValue) => {
+      presets.querySelectorAll('.lfc-session-banner__preset').forEach(btn => {
+        const btnValue = parseInt(btn.dataset.value || '0', 10);
+        btn.classList.toggle('is-active', btnValue === activeValue);
+      });
+    };
+
+    TIMER_PRESETS.forEach(preset => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lfc-session-banner__preset';
+      btn.dataset.value = String(preset.value);
+      btn.textContent = preset.label;
+      btn.classList.toggle('is-active', preset.value === currentWarmupDuration);
+      btn.addEventListener('click', () => {
+        setWarmupDuration(preset.value);
+        timeInput.value = Math.round(preset.value / 1000);
+        updatePresetHighlight(preset.value);
+      });
+      presets.appendChild(btn);
+    });
+
+    timeInput.addEventListener('change', () => {
+      const seconds = parseInt(timeInput.value, 10);
+      if (seconds >= 10 && seconds <= 300) {
+        const duration = seconds * 1000;
+        setWarmupDuration(duration);
+        updatePresetHighlight(duration);
+      }
+    });
+
+    const resumeBtn = document.createElement('button');
+    resumeBtn.type = 'button';
+    resumeBtn.className = 'lfc-session-banner__resume';
+    resumeBtn.textContent = 'Use extension now';
+    resumeBtn.addEventListener('click', () => {
+      resumeSessionFromSkip();
+    });
+
+    controls.appendChild(label);
+    controls.appendChild(presets);
+    controls.appendChild(timeInput);
+    controls.appendChild(resumeBtn);
+
+    sessionBannerEl.appendChild(text);
+    sessionBannerEl.appendChild(controls);
+    document.body.appendChild(sessionBannerEl);
+  }
+
+  function removeSessionSkipBanner() {
+    if (sessionBannerEl && sessionBannerEl.parentNode) {
+      sessionBannerEl.parentNode.removeChild(sessionBannerEl);
+    }
+    sessionBannerEl = null;
+  }
+
+  function resumeSessionFromSkip() {
+    persistSessionSkipState(false);
+    removeSessionSkipBanner();
+    resetRuntimeState();
+    init();
   }
 
   function renderFilterBar() {
@@ -873,12 +1222,11 @@
         .finally(() => {
           activeRequests--;
           pendingPosts.delete(item.postData.id);
+          // Continue processing queue when a request completes
+          if (processingQueue.length > 0) {
+            processBatch();
+          }
         });
-    }
-
-    // Schedule next batch if queue not empty
-    if (processingQueue.length > 0) {
-      scheduleBatchProcess();
     }
   }
 
@@ -933,7 +1281,7 @@
       displayText = 'Setup Required';
       badge.style.cursor = 'pointer';
       badge.addEventListener('click', () => {
-        chrome.runtime.openOptionsPage();
+        chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS_PAGE' });
       });
     } else if (category === 'Error' || category === 'API Error') {
       badgeClass = 'lfc-badge-error';
@@ -975,8 +1323,6 @@
   }
 
   // ===== MUTATION OBSERVER =====
-  let observerThrottle = null;
-
   function startObserver() {
     stopObserver();
 
@@ -1014,8 +1360,6 @@
   }
 
   // ===== SCROLL HANDLER =====
-  let scrollThrottle = null;
-
   function setupScrollListener() {
     if (scrollHandler || feedFrozen) return;
 
@@ -1054,8 +1398,10 @@
       if (filterBarEl) {
         renderFilterBar();
       }
-      refreshFilterUI();
-      detectAndProcessPosts({ force: true });
+      if (!sessionSkipped) {
+        refreshFilterUI();
+        detectAndProcessPosts({ force: true });
+      }
     }
 
     if (changes.enabled) {
@@ -1067,6 +1413,10 @@
         removeScrollListener();
         removeWarmupOverlay();
         removeFilterBar();
+        removeSessionSkipBanner();
+        persistSessionSkipState(false);
+        restoreAllFilteredPosts();
+        removeHiddenBin();
         setBodyObscured(false);
       } else {
         init();
@@ -1075,9 +1425,112 @@
   });
 
   // ===== START =====
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
+  let initAttempts = 0;
+  const MAX_INIT_ATTEMPTS = 30; // Try for up to 15 seconds (30 * 500ms)
+  let hasInitialized = false;
+
+  function safeInit() {
+    // Prevent double initialization
+    if (hasInitialized) {
+      console.log('[LinkedIn Categorizer] Already initialized, skipping');
+      return;
+    }
+
+    // Ensure we're on the LinkedIn feed page
+    if (!window.location.href.includes('linkedin.com/feed')) {
+      console.log('[LinkedIn Categorizer] Not on feed page, skipping initialization');
+      return;
+    }
+
+    // Wait for body to be available
+    if (!document.body) {
+      console.log('[LinkedIn Categorizer] Body not ready, waiting...');
+      scheduleRetry();
+      return;
+    }
+
+    // Wait for main content area to be available (LinkedIn's SPA needs this)
+    const mainContent = document.querySelector('main') || document.querySelector('[role="main"]');
+    if (!mainContent) {
+      console.log('[LinkedIn Categorizer] Main content not ready, waiting...');
+      scheduleRetry();
+      return;
+    }
+
+    hasInitialized = true;
+    console.log('[LinkedIn Categorizer] Main content found, initializing...');
     init();
+  }
+
+  function scheduleRetry() {
+    initAttempts++;
+    if (initAttempts < MAX_INIT_ATTEMPTS) {
+      setTimeout(safeInit, 500);
+    } else {
+      console.warn('[LinkedIn Categorizer] Failed to initialize after max attempts');
+    }
+  }
+
+  // Watch for SPA navigation to /feed
+  function setupNavigationListener() {
+    // Listen for URL changes (SPA navigation)
+    let lastUrl = window.location.href;
+
+    const checkUrlChange = () => {
+      if (window.location.href !== lastUrl) {
+        const previousUrl = lastUrl;
+        lastUrl = window.location.href;
+        const isNowOnFeed = lastUrl.includes('linkedin.com/feed');
+        const wasOnFeedBefore = previousUrl.includes('linkedin.com/feed');
+
+        if (isNowOnFeed && !wasOnFeedBefore) {
+          console.log('[LinkedIn Categorizer] SPA navigation to feed detected');
+          // Reset state for fresh initialization
+          hasInitialized = false;
+          initAttempts = 0;
+          safeInit();
+        } else if (!isNowOnFeed && wasOnFeedBefore) {
+          // Navigated away from feed - clean up
+          console.log('[LinkedIn Categorizer] Navigated away from feed, cleaning up');
+          resetRuntimeState();
+          hasInitialized = false;
+        }
+      }
+    };
+
+    // Use multiple methods to detect navigation
+    // 1. Intercept history API
+    const originalPushState = history.pushState;
+    const originalReplaceState = history.replaceState;
+
+    history.pushState = function(...args) {
+      originalPushState.apply(this, args);
+      setTimeout(checkUrlChange, 100);
+    };
+
+    history.replaceState = function(...args) {
+      originalReplaceState.apply(this, args);
+      setTimeout(checkUrlChange, 100);
+    };
+
+    // 2. Listen for popstate events (back/forward navigation)
+    window.addEventListener('popstate', () => {
+      setTimeout(checkUrlChange, 100);
+    });
+
+    // 3. Periodic check as fallback (every 2 seconds)
+    setInterval(checkUrlChange, 2000);
+  }
+
+  // Start initialization
+  setupNavigationListener();
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      setTimeout(safeInit, 300);
+    });
+  } else {
+    // Small delay to ensure LinkedIn's SPA has initialized
+    setTimeout(safeInit, 300);
   }
 })();
