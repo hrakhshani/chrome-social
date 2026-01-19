@@ -7,94 +7,99 @@
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>LinkedIn Feed Categorizer</h1>
-      <p class="subtitle">Powered by OpenAI</p>
-    </header>
-
-    <section class="settings-section">
-      <div class="section-header">
-        <h2>API Configuration</h2>
-      </div>
-
-      <div class="setting-item">
-        <label for="apiKey">OpenAI API Key *</label>
-        <div class="api-key-input-wrapper">
-          <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off">
-          <button type="button" id="toggleApiKey" class="btn-icon" title="Show/Hide">
-            <svg id="eyeIcon" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
-              <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8zM1.173 8a13.133 13.133 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.133 13.133 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5c-2.12 0-3.879-1.168-5.168-2.457A13.134 13.134 0 0 1 1.172 8z"/>
-              <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0z"/>
-            </svg>
-          </button>
-        </div>
-        <p class="hint">Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank">OpenAI Platform</a></p>
-      </div>
-
-      <div class="setting-item">
-        <label for="modelSelect">Model</label>
-        <select id="modelSelect">
-          <option value="gpt-4o-mini">GPT-4o Mini (Recommended - fast & cheap)</option>
-          <option value="gpt-4o">GPT-4o (Best quality, higher cost)</option>
-          <option value="gpt-4-turbo">GPT-4 Turbo (Good balance)</option>
-          <option value="gpt-3.5-turbo">GPT-3.5 Turbo (Budget option)</option>
-        </select>
-        <p class="hint">GPT-4o Mini costs ~$0.0001 per post, GPT-4o costs ~$0.002 per post</p>
-      </div>
-
-      <div class="setting-item">
-        <button id="testConnection" class="btn btn-secondary">Test API Connection</button>
-        <span id="connectionStatus" class="status-text"></span>
-      </div>
-
-      <div class="privacy-notice">
-        <strong>Privacy Notice:</strong> Posts are sent to OpenAI's API for classification.
-        No data is stored on external servers beyond what's needed for the API call.
-      </div>
-    </section>
-
-    <section class="settings-section">
-      <div class="section-header">
-        <h2>Extension Settings</h2>
-      </div>
-
-      <div class="setting-item">
-        <label class="toggle-label">
-          <input type="checkbox" id="enableExtension" checked>
-          <span class="toggle-slider"></span>
-          <span class="toggle-text">Enable categorization on LinkedIn</span>
-        </label>
-      </div>
-
-      <div class="setting-item">
-        <label class="toggle-label">
-          <input type="checkbox" id="savePosts" checked>
-          <span class="toggle-slider"></span>
-          <span class="toggle-text">Save classified posts locally</span>
-        </label>
-        <p class="hint" style="margin-left: 60px;">Stores up to 100 most recent posts in your browser</p>
-      </div>
-    </section>
-
-    <section class="categories-section">
-      <div class="section-header">
+  <div class="page-wrapper">
+    <!-- Fixed Left Sidebar for Categories -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
         <h2>Categories</h2>
-        <button id="addCategory" class="btn btn-primary">+ Add Category</button>
+        <button id="addCategory" class="btn btn-primary btn-sm">+ Add</button>
       </div>
-
       <div id="categoriesList" class="categories-list">
         <!-- Categories will be rendered here -->
       </div>
-    </section>
+    </aside>
 
-    <section class="actions-section">
-      <button id="saveSettings" class="btn btn-success">Save All Changes</button>
-      <button id="resetDefaults" class="btn btn-danger">Reset to Defaults</button>
-      <button id="openSavedPosts" class="btn btn-secondary">View Saved Posts</button>
-    </section>
+    <!-- Main Content Area -->
+    <div class="main-content">
+      <div class="container">
+        <header>
+          <h1>LinkedIn Feed Categorizer</h1>
+          <p class="subtitle">Powered by OpenAI</p>
+        </header>
 
-    <div id="statusMessage" class="status-message hidden"></div>
+        <section class="settings-section">
+          <div class="section-header">
+            <h2>API Configuration</h2>
+          </div>
+
+          <div class="setting-item">
+            <label for="apiKey">OpenAI API Key *</label>
+            <div class="api-key-input-wrapper">
+              <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off">
+              <button type="button" id="toggleApiKey" class="btn-icon" title="Show/Hide">
+                <svg id="eyeIcon" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
+                  <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8zM1.173 8a13.133 13.133 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.133 13.133 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5c-2.12 0-3.879-1.168-5.168-2.457A13.134 13.134 0 0 1 1.172 8z"/>
+                  <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0z"/>
+                </svg>
+              </button>
+            </div>
+            <p class="hint">Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank">OpenAI Platform</a></p>
+          </div>
+
+          <div class="setting-item">
+            <label for="modelSelect">Model</label>
+            <select id="modelSelect">
+              <option value="gpt-4o-mini">GPT-4o Mini (Recommended - fast & cheap)</option>
+              <option value="gpt-4o">GPT-4o (Best quality, higher cost)</option>
+              <option value="gpt-4-turbo">GPT-4 Turbo (Good balance)</option>
+              <option value="gpt-3.5-turbo">GPT-3.5 Turbo (Budget option)</option>
+            </select>
+            <p class="hint">GPT-4o Mini costs ~$0.0001 per post, GPT-4o costs ~$0.002 per post</p>
+          </div>
+
+          <div class="setting-item">
+            <button id="testConnection" class="btn btn-secondary">Test API Connection</button>
+            <span id="connectionStatus" class="status-text"></span>
+          </div>
+
+          <div class="privacy-notice">
+            <strong>Privacy Notice:</strong> Posts are sent to OpenAI's API for classification.
+            No data is stored on external servers beyond what's needed for the API call.
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="section-header">
+            <h2>Extension Settings</h2>
+          </div>
+
+          <div class="setting-item">
+            <label class="toggle-label">
+              <input type="checkbox" id="enableExtension" checked>
+              <span class="toggle-slider"></span>
+              <span class="toggle-text">Enable categorization on LinkedIn</span>
+            </label>
+          </div>
+
+          <div class="setting-item">
+            <label class="toggle-label">
+              <input type="checkbox" id="savePosts" checked>
+              <span class="toggle-slider"></span>
+              <span class="toggle-text">Save classified posts locally</span>
+            </label>
+            <p class="hint" style="margin-left: 60px;">Stores up to 100 most recent posts in your browser</p>
+          </div>
+        </section>
+
+        <section class="actions-section">
+          <button id="saveSettings" class="btn btn-success">Save All Changes</button>
+          <button id="resetDefaults" class="btn btn-danger">Reset to Defaults</button>
+          <button id="openSavedPosts" class="btn btn-secondary">View Saved Posts</button>
+        </section>
+
+        <div id="statusMessage" class="status-message hidden"></div>
+      </div>
+    </div>
   </div>
 
   <!-- Category Edit Modal -->
