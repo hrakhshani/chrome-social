@@ -70,21 +70,34 @@
   height: 16px;
 }
 
+/* Save button wrapper - matches LinkedIn's action button containers */
+.lfc-action-wrapper {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
 /* Save button in social actions bar (next to send button) */
 .lfc-save-btn--inline {
-  width: auto;
+  width: 100%;
   height: auto;
   padding: 12px 8px;
   border-radius: 4px;
   background: transparent;
+  border: none;
   box-shadow: none;
   color: rgba(0, 0, 0, 0.6);
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  font-size: 14px;
+  justify-content: center;
+  gap: 2px;
+  font-size: 12px;
   font-weight: 600;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  cursor: pointer;
+  transition: background 0.15s ease;
 }
 
 .lfc-save-btn--inline:hover {
@@ -105,8 +118,13 @@
 }
 
 .lfc-save-btn--inline svg {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
+}
+
+.lfc-save-btn--inline span {
+  font-size: 12px;
+  line-height: 1.33;
 }
 
 /* Spin animation for saving state */

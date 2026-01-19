@@ -1447,17 +1447,35 @@
     // Check if we already added a save button
     if (socialActionsBar.querySelector('.lfc-save-btn')) return;
 
-    // Find the send button to insert after it
-    const sendButton = socialActionsBar.querySelector('button[aria-label*="Send"], button[aria-label*="send"], .social-reshare-button, [data-control-name="share"]');
+    // Find the send button container to understand the structure
+    const sendButton = socialActionsBar.querySelector('button[aria-label*="Send"], button[aria-label*="send"]');
 
     const saveBtn = createSaveButton(postElement, category, confidence, true);
 
-    if (sendButton && sendButton.parentElement) {
-      // Insert after the send button
-      sendButton.parentElement.insertAdjacentElement('afterend', saveBtn);
+    // Wrap in a container that matches LinkedIn's button wrapper structure
+    const wrapper = document.createElement('div');
+    wrapper.className = 'lfc-action-wrapper';
+    wrapper.appendChild(saveBtn);
+
+    if (sendButton) {
+      // Find the actual wrapper element (LinkedIn wraps each button in a div)
+      const sendWrapper = sendButton.closest('.feed-shared-social-action-bar__action-button') ||
+                          sendButton.closest('[class*="social-action"]') ||
+                          sendButton.parentElement;
+
+      if (sendWrapper && sendWrapper.parentElement === socialActionsBar) {
+        // Insert after the send button's wrapper
+        sendWrapper.insertAdjacentElement('afterend', wrapper);
+      } else if (sendWrapper) {
+        // Insert after the send wrapper
+        sendWrapper.insertAdjacentElement('afterend', wrapper);
+      } else {
+        // Fallback: append to the end of the social actions bar
+        socialActionsBar.appendChild(wrapper);
+      }
     } else {
       // Fallback: append to the end of the social actions bar
-      socialActionsBar.appendChild(saveBtn);
+      socialActionsBar.appendChild(wrapper);
     }
   }
 
