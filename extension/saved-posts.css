@@ -183,6 +183,25 @@ header h1 {
   text-overflow: ellipsis;
 }
 
+.post-author-link {
+  color: #000000e6;
+  text-decoration: none;
+}
+
+.post-author-link:hover {
+  color: #0a66c2;
+  text-decoration: underline;
+}
+
+.post-headline {
+  font-size: 12px;
+  color: #00000099;
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .post-date {
   font-size: 12px;
   color: #00000099;
@@ -239,6 +258,43 @@ header h1 {
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* Post Links */
+.post-links {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e5e7eb;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.post-links-label {
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.post-link-item {
+  display: inline-block;
+  font-size: 12px;
+  color: #0a66c2;
+  text-decoration: none;
+  padding: 4px 10px;
+  background: #e8f4fd;
+  border-radius: 12px;
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.2s;
+}
+
+.post-link-item:hover {
+  background: #cce4f7;
+  text-decoration: underline;
 }
 
 .post-footer {

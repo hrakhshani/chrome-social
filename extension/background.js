@@ -10,14 +10,13 @@ const MAX_RETRIES = 2;
 
 async function getSettings() {
   const localData = await chrome.storage.local.get(['openaiApiKey']);
-  const syncData = await chrome.storage.sync.get(['openaiModel', 'categories', 'enabled', 'savePosts']);
+  const syncData = await chrome.storage.sync.get(['openaiModel', 'categories', 'enabled']);
 
   return {
     apiKey: localData.openaiApiKey || null,
     model: syncData.openaiModel || DEFAULT_MODEL,
     categories: syncData.categories || getDefaultCategories(),
-    enabled: syncData.enabled !== false,
-    savePosts: syncData.savePosts !== false
+    enabled: syncData.enabled !== false
   };
 }
 
@@ -240,8 +239,11 @@ async function savePost(post) {
     post_id: post.post_id || post.id,
     post_text: post.post_text || post.text,
     author: post.author || '',
+    author_profile_url: post.author_profile_url || post.authorProfileUrl || '',
+    author_headline: post.author_headline || post.authorHeadline || '',
     author_image_url: post.author_image_url || post.authorImageUrl || '',
     url: post.url || '',
+    post_links: post.post_links || post.postLinks || [],
     category: post.category,
     category_id: post.category_id,
     confidence: post.confidence || 0,
@@ -451,6 +453,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (type === 'SAVE_POST') {
+    savePost(message.post).then(() => sendResponse({ success: true })).catch(e => sendResponse({ error: e.message }));
+    return true;
+  }
+
   if (type === 'DELETE_POST') {
     deletePost(message.postId).then(sendResponse).catch(e => sendResponse({ error: e.message }));
     return true;
@@ -508,17 +515,6 @@ async function handleClassifyPost(message) {
     await cacheClassification(postId, result.category, result.category_id, result.confidence);
   }
 
-  // Save the post if enabled
-  if (settings.savePosts && result.category_id && result.category_id !== 'error' && result.category_id !== 'setup-required') {
-    await savePost({
-      ...post,
-      category: result.category,
-      category_id: result.category_id,
-      confidence: result.confidence
-    });
-    result.saved = true;
-  }
-
   return result;
 }
 
@@ -560,17 +556,6 @@ async function handleClassifyBatch(message) {
     // Cache
     if (result.category_id && result.category_id !== 'error' && result.category_id !== 'setup-required') {
       await cacheClassification(postId, result.category, result.category_id, result.confidence);
-    }
-
-    // Save
-    if (settings.savePosts && result.category_id && result.category_id !== 'error' && result.category_id !== 'setup-required') {
-      await savePost({
-        ...post,
-        category: result.category,
-        category_id: result.category_id,
-        confidence: result.confidence
-      });
-      result.saved = true;
     }
 
     results.push(result);

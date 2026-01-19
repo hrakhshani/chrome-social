@@ -126,6 +126,21 @@ function createPostCard(post) {
   const formattedDate = formatDate(post.created_at);
   const truncatedText = post.post_text || '';
 
+  // Build author name with link
+  const authorName = post.author || 'Unknown';
+  const authorHtml = post.author_profile_url
+    ? `<a href="${escapeHtml(post.author_profile_url)}" target="_blank" class="post-author-link">${escapeHtml(authorName)}</a>`
+    : escapeHtml(authorName);
+
+  // Build post links section
+  let postLinksHtml = '';
+  if (post.post_links && post.post_links.length > 0) {
+    const linksItems = post.post_links.map(link =>
+      `<a href="${escapeHtml(link.url)}" target="_blank" class="post-link-item" title="${escapeHtml(link.url)}">${escapeHtml(link.text || link.url)}</a>`
+    ).join('');
+    postLinksHtml = `<div class="post-links"><span class="post-links-label">Links:</span>${linksItems}</div>`;
+  }
+
   card.innerHTML = `
     <div class="post-header">
       <div class="post-avatar">
@@ -134,7 +149,8 @@ function createPostCard(post) {
           : initials}
       </div>
       <div class="post-meta">
-        <div class="post-author">${escapeHtml(post.author || 'Unknown')}</div>
+        <div class="post-author">${authorHtml}</div>
+        ${post.author_headline ? `<div class="post-headline">${escapeHtml(post.author_headline)}</div>` : ''}
         <div class="post-date">${formattedDate}</div>
       </div>
       <div class="post-category ${categoryClass}">
@@ -144,6 +160,7 @@ function createPostCard(post) {
     </div>
     <div class="post-content">
       <div class="post-text truncated">${escapeHtml(truncatedText)}</div>
+      ${postLinksHtml}
     </div>
     <div class="post-footer">
       <div class="post-stats">
@@ -151,7 +168,7 @@ function createPostCard(post) {
         ${post.comments_count ? `<span>${formatCount(post.comments_count)} comments</span>` : ''}
       </div>
       <div class="post-actions">
-        ${post.url ? `<a href="${escapeHtml(post.url)}" target="_blank">View on LinkedIn</a>` : ''}
+        ${post.url ? `<a href="${escapeHtml(post.url)}" target="_blank" class="view-post-btn">View on LinkedIn</a>` : ''}
         <button class="delete-btn" onclick="deletePost('${post.post_id}')">Delete</button>
       </div>
     </div>

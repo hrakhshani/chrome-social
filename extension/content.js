@@ -30,6 +30,7 @@
   let categories = [];
   let processedPosts = new Map(); // postId -> {category, confidence, timestamp}
   let pendingPosts = new Set();
+  let savedPostIds = new Set(); // Track which posts user has manually saved
   let processingQueue = [];
   let activeRequests = 0;
   let batchTimer = null;
@@ -239,6 +240,7 @@
     // Clear processing state
     processedPosts.clear();
     pendingPosts.clear();
+    savedPostIds.clear();
     processingQueue.length = 0;
     activeRequests = 0;
 
@@ -1058,11 +1060,79 @@
         }
       }
 
-      // Extract post URL
+      // Extract author profile URL
+      let authorProfileUrl = '';
+      const authorLinkSelectors = [
+        'a.feed-shared-actor__container-link',
+        'a.update-components-actor__container-link',
+        'a[data-control-name="actor_container"]',
+        '.feed-shared-actor a[href*="/in/"]',
+        '.update-components-actor a[href*="/in/"]'
+      ];
+
+      for (const selector of authorLinkSelectors) {
+        const authorLinkEl = element.querySelector(selector);
+        if (authorLinkEl && authorLinkEl.href) {
+          authorProfileUrl = authorLinkEl.href;
+          // Clean tracking params from URL
+          try {
+            const urlObj = new URL(authorProfileUrl);
+            urlObj.search = '';
+            authorProfileUrl = urlObj.toString();
+          } catch (e) {}
+          if (authorProfileUrl) break;
+        }
+      }
+
+      // Extract post URL - try multiple methods
       let url = '';
-      const linkEl = element.querySelector('a[href*="/feed/update/"]');
-      if (linkEl) {
-        url = linkEl.href;
+      const postUrlSelectors = [
+        'a[href*="/feed/update/"]',
+        'a.feed-shared-update-v2__time-anchor',
+        'a.update-components-actor__sub-description-link',
+        '.feed-shared-update-v2__control-menu-container a[href*="activity"]'
+      ];
+
+      for (const selector of postUrlSelectors) {
+        const linkEl = element.querySelector(selector);
+        if (linkEl && linkEl.href) {
+          url = linkEl.href;
+          break;
+        }
+      }
+
+      // Fallback: construct URL from data-urn attribute
+      if (!url) {
+        const urnEl = element.closest('[data-urn]') || element.querySelector('[data-urn]');
+        if (urnEl) {
+          const urn = urnEl.dataset.urn;
+          if (urn && urn.includes('activity')) {
+            const activityId = urn.split(':').pop();
+            url = `https://www.linkedin.com/feed/update/urn:li:activity:${activityId}/`;
+          }
+        }
+      }
+
+      // Extract links mentioned in the post content
+      const postLinks = [];
+      const contentContainer = element.querySelector('.feed-shared-update-v2__description, .feed-shared-text__text-view, .feed-shared-inline-show-more-text');
+      if (contentContainer) {
+        const links = contentContainer.querySelectorAll('a[href]');
+        links.forEach(link => {
+          const href = link.href;
+          const linkText = (link.innerText || link.textContent || '').trim();
+          // Filter out LinkedIn internal tracking links and hashtags
+          if (href &&
+              !href.includes('linkedin.com/feed/hashtag') &&
+              !href.includes('linkedin.com/signup') &&
+              !href.includes('lnkd.in') &&
+              linkText) {
+            postLinks.push({
+              url: href,
+              text: linkText.substring(0, 100)
+            });
+          }
+        });
       }
 
       // Extract author image
@@ -1094,6 +1164,22 @@
         }
       }
 
+      // Extract author headline/title
+      let authorHeadline = '';
+      const headlineSelectors = [
+        '.feed-shared-actor__description',
+        '.update-components-actor__description',
+        '.feed-shared-actor__sub-description'
+      ];
+
+      for (const selector of headlineSelectors) {
+        const headlineEl = element.querySelector(selector);
+        if (headlineEl) {
+          authorHeadline = (headlineEl.innerText || headlineEl.textContent || '').trim();
+          if (authorHeadline) break;
+        }
+      }
+
       // Extract engagement counts
       const likesCount = extractCount(element, [
         '.social-details-social-counts__reactions .t-12',
@@ -1115,7 +1201,19 @@
       // Generate stable ID
       const id = generatePostId(text, author, url);
 
-      return { id, text, author, url, authorImageUrl, likesCount, commentsCount, isPromoted };
+      return {
+        id,
+        text,
+        author,
+        authorProfileUrl,
+        authorHeadline,
+        url,
+        postLinks,
+        authorImageUrl,
+        likesCount,
+        commentsCount,
+        isPromoted
+      };
     } catch (error) {
       console.error('[LinkedIn Categorizer] Error extracting post data:', error);
       return null;
@@ -1264,11 +1362,15 @@
 
   // ===== BADGE OVERLAY =====
   function overlayBadge(element, category, confidence, needsSetup = false) {
-    // Remove existing badge
-    const existing = element.querySelector('.lfc-badge');
+    // Remove existing badge container
+    const existing = element.querySelector('.lfc-badge-container');
     if (existing) {
       existing.remove();
     }
+
+    // Create container for badge and save button
+    const container = document.createElement('div');
+    container.className = 'lfc-badge-container';
 
     const badge = document.createElement('div');
     badge.className = 'lfc-badge';
@@ -1299,15 +1401,102 @@
       ? 'Click to configure OpenAI API key'
       : `Category: ${category}\nConfidence: ${(confidence * 100).toFixed(1)}%`;
 
-    // Position badge
+    container.appendChild(badge);
+
+    // Add save button (only if not setup required or error)
+    if (!needsSetup && category !== 'Error' && category !== 'API Error') {
+      const saveBtn = createSaveButton(element, category, confidence);
+      container.appendChild(saveBtn);
+    }
+
+    // Position container
     element.style.position = 'relative';
     element.dataset.lfcCategory = normalizeCategoryId(category);
     element.dataset.lfcCategoryLabel = category;
-    element.appendChild(badge);
+    element.appendChild(container);
 
     if (filterBarEl) {
       refreshFilterUI();
     }
+  }
+
+  function createSaveButton(postElement, category, confidence) {
+    const postId = postElement.dataset.lfcPostId;
+    const isSaved = savedPostIds.has(postId);
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = `lfc-save-btn${isSaved ? ' lfc-save-btn--saved' : ''}`;
+    saveBtn.title = isSaved ? 'Post saved' : 'Save this post';
+    saveBtn.innerHTML = isSaved ? getSavedIcon() : getSaveIcon();
+
+    saveBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+
+      if (savedPostIds.has(postId)) {
+        // Already saved, show feedback
+        return;
+      }
+
+      // Extract post data
+      const postData = extractPostData(postElement);
+      if (!postData) {
+        console.warn('[LinkedIn Categorizer] Could not extract post data for saving');
+        return;
+      }
+
+      // Show saving state
+      saveBtn.classList.add('lfc-save-btn--saving');
+      saveBtn.innerHTML = getSavingIcon();
+
+      try {
+        const response = await chrome.runtime.sendMessage({
+          type: 'SAVE_POST',
+          post: {
+            ...postData,
+            category: category,
+            category_id: normalizeCategoryId(category),
+            confidence: confidence
+          }
+        });
+
+        if (response.success) {
+          savedPostIds.add(postId);
+          saveBtn.classList.remove('lfc-save-btn--saving');
+          saveBtn.classList.add('lfc-save-btn--saved');
+          saveBtn.innerHTML = getSavedIcon();
+          saveBtn.title = 'Post saved';
+        } else {
+          throw new Error(response.error || 'Failed to save');
+        }
+      } catch (error) {
+        console.error('[LinkedIn Categorizer] Save failed:', error);
+        saveBtn.classList.remove('lfc-save-btn--saving');
+        saveBtn.innerHTML = getSaveIcon();
+        saveBtn.title = 'Save failed - click to retry';
+      }
+    });
+
+    return saveBtn;
+  }
+
+  function getSaveIcon() {
+    return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+    </svg>`;
+  }
+
+  function getSavedIcon() {
+    return `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+    </svg>`;
+  }
+
+  function getSavingIcon() {
+    return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="lfc-spin">
+      <circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="32"></circle>
+    </svg>`;
   }
 
   function getCategoryClass(category) {

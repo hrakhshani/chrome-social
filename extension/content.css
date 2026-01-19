@@ -1,16 +1,23 @@
 /* LinkedIn Feed Categorizer - Badge Styles */
 
-.lfc-badge {
+/* Badge container for badge + save button */
+.lfc-badge-container {
   position: absolute;
   top: 12px;
   right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 100;
+}
+
+.lfc-badge {
   padding: 4px 10px;
   border-radius: 12px;
   font-size: 11px;
   font-weight: 600;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   color: white;
-  z-index: 100;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
   pointer-events: none;
   user-select: none;
@@ -19,6 +26,63 @@
 
 .lfc-badge:hover {
   opacity: 0.9;
+}
+
+/* Save button styles */
+.lfc-save-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  color: #666;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  transition: all 0.2s ease;
+}
+
+.lfc-save-btn:hover {
+  background: #ffffff;
+  color: #0a66c2;
+  transform: scale(1.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.lfc-save-btn--saved {
+  background: #0a66c2;
+  color: #ffffff;
+}
+
+.lfc-save-btn--saved:hover {
+  background: #004182;
+  color: #ffffff;
+}
+
+.lfc-save-btn--saving {
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.lfc-save-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Spin animation for saving state */
+@keyframes lfc-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lfc-spin {
+  animation: lfc-spin 1s linear infinite;
 }
 
 /* Category-specific colors */
