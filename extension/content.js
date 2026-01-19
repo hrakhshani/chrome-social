@@ -969,40 +969,65 @@
       // Extract author
       let author = '';
       const authorSelectors = [
-        '.feed-shared-actor__name',
+        '.update-components-actor__name .visually-hidden',
+        '.update-components-actor__name span[aria-hidden="true"]',
+        '.update-components-actor__name span span',
         '.update-components-actor__name',
-        '[data-control-name="actor"]'
+        '.feed-shared-actor__name .visually-hidden',
+        '.feed-shared-actor__name span[aria-hidden="true"]',
+        '.feed-shared-actor__name',
+        '.update-components-actor__title span',
+        '.feed-shared-actor__title span',
+        '[data-control-name="actor"]',
+        '.update-components-actor__meta-link span',
+        '.feed-shared-actor__meta-link span'
       ];
 
       for (const selector of authorSelectors) {
         const authorEl = element.querySelector(selector);
         if (authorEl) {
-          author = (authorEl.innerText || authorEl.textContent || '').trim();
-          if (author) break;
+          let authorText = (authorEl.innerText || authorEl.textContent || '').trim();
+          // Clean up the author text - remove "View X's profile" and similar suffixes
+          authorText = authorText.replace(/View\s+.*'s\s+profile/i, '').trim();
+          authorText = authorText.split('\n')[0].trim(); // Get first line only
+          if (authorText && authorText.length > 1 && authorText.length < 100) {
+            author = authorText;
+            break;
+          }
         }
       }
 
       // Extract author profile URL
       let authorProfileUrl = '';
       const authorLinkSelectors = [
+        '.update-components-actor__meta a[href*="/in/"]',
+        '.update-components-actor__meta-link',
+        '.update-components-actor a[href*="/in/"]',
         'a.feed-shared-actor__container-link',
         'a.update-components-actor__container-link',
         'a[data-control-name="actor_container"]',
         '.feed-shared-actor a[href*="/in/"]',
-        '.update-components-actor a[href*="/in/"]'
+        '.update-components-actor__image-link',
+        '.feed-shared-actor__avatar-link',
+        'a[href*="/in/"][class*="actor"]',
+        'a[href*="/company/"]'
       ];
 
       for (const selector of authorLinkSelectors) {
         const authorLinkEl = element.querySelector(selector);
         if (authorLinkEl && authorLinkEl.href) {
-          authorProfileUrl = authorLinkEl.href;
-          // Clean tracking params from URL
-          try {
-            const urlObj = new URL(authorProfileUrl);
-            urlObj.search = '';
-            authorProfileUrl = urlObj.toString();
-          } catch (e) {}
-          if (authorProfileUrl) break;
+          const href = authorLinkEl.href;
+          // Validate it's a profile or company URL
+          if (href.includes('/in/') || href.includes('/company/')) {
+            authorProfileUrl = href;
+            // Clean tracking params from URL
+            try {
+              const urlObj = new URL(authorProfileUrl);
+              urlObj.search = '';
+              authorProfileUrl = urlObj.toString();
+            } catch (e) {}
+            if (authorProfileUrl) break;
+          }
         }
       }
 
@@ -1060,27 +1085,36 @@
       // Extract author image
       let authorImageUrl = '';
       const avatarSelectors = [
+        '.update-components-actor__image img',
+        '.feed-shared-actor__avatar img',
         'img.feed-shared-actor__avatar-image',
         'img.update-components-actor__avatar-image',
+        '.update-components-actor__avatar img',
+        '.ivm-view-attr__img--centered',
+        'img.EntityPhoto-circle-3',
+        'img.presence-entity__image',
         'img[data-delayed-url]',
-        'img.profile-rail-card__member-photo',
-        'img.presence-entity__image'
+        'img.profile-rail-card__member-photo'
       ];
 
       for (const selector of avatarSelectors) {
         const imgEl = element.querySelector(selector);
         if (imgEl) {
-          authorImageUrl = imgEl.src || imgEl.dataset.delayedUrl || '';
-          if (authorImageUrl) break;
+          authorImageUrl = imgEl.src || imgEl.dataset.delayedUrl || imgEl.dataset.ghostSrc || '';
+          // Make sure it's a valid image URL, not a placeholder
+          if (authorImageUrl && !authorImageUrl.includes('data:image/gif') && authorImageUrl.startsWith('http')) {
+            break;
+          }
+          authorImageUrl = '';
         }
       }
 
       if (!authorImageUrl) {
-        const bgEl = element.querySelector('.feed-shared-actor__avatar, .update-components-actor__image');
+        const bgEl = element.querySelector('.feed-shared-actor__avatar, .update-components-actor__image, .update-components-actor__avatar');
         if (bgEl) {
           const bg = window.getComputedStyle(bgEl).backgroundImage;
           const match = bg && bg.match(/url\(["']?(.*?)["']?\)/);
-          if (match && match[1]) {
+          if (match && match[1] && match[1].startsWith('http')) {
             authorImageUrl = match[1];
           }
         }
@@ -1089,16 +1123,29 @@
       // Extract author headline/title
       let authorHeadline = '';
       const headlineSelectors = [
-        '.feed-shared-actor__description',
+        '.update-components-actor__description .visually-hidden',
+        '.update-components-actor__description span[aria-hidden="true"]',
         '.update-components-actor__description',
-        '.feed-shared-actor__sub-description'
+        '.feed-shared-actor__description .visually-hidden',
+        '.feed-shared-actor__description span[aria-hidden="true"]',
+        '.feed-shared-actor__description',
+        '.update-components-actor__subtext',
+        '.feed-shared-actor__sub-description',
+        '.update-components-actor__supplementary-actor-info',
+        '.feed-shared-actor__supplementary-actor-info'
       ];
 
       for (const selector of headlineSelectors) {
         const headlineEl = element.querySelector(selector);
         if (headlineEl) {
-          authorHeadline = (headlineEl.innerText || headlineEl.textContent || '').trim();
-          if (authorHeadline) break;
+          let headlineText = (headlineEl.innerText || headlineEl.textContent || '').trim();
+          // Clean up - get first line, remove time indicators
+          headlineText = headlineText.split('\n')[0].trim();
+          headlineText = headlineText.replace(/\s*•\s*\d+[hmdw].*$/i, '').trim(); // Remove "• 3h" time suffix
+          if (headlineText && headlineText.length > 1) {
+            authorHeadline = headlineText;
+            break;
+          }
         }
       }
 
@@ -1413,8 +1460,8 @@
     if (inline) {
       // Inline style with text label like LinkedIn's buttons
       saveBtn.innerHTML = isSaved
-        ? `${getSavedIcon()}<span>Saved</span>`
-        : `${getSaveIcon()}<span>Save</span>`;
+        ? `${getSavedIcon()}`
+        : `${getSaveIcon()}`;
     } else {
       saveBtn.innerHTML = isSaved ? getSavedIcon() : getSaveIcon();
     }
