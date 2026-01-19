@@ -205,8 +205,8 @@
     removeScrollListener();
     removeFilterBar();
 
-    // Clean up any existing badges
-    document.querySelectorAll('.lfc-badge').forEach(badge => badge.remove());
+    // Clean up any existing category headers
+    document.querySelectorAll('.lfc-category-header').forEach(header => header.remove());
     document.querySelectorAll('[data-lfc-processed]').forEach(el => {
       delete el.dataset.lfcProcessed;
       delete el.dataset.lfcPostId;
@@ -1362,73 +1362,123 @@
 
   // ===== BADGE OVERLAY =====
   function overlayBadge(element, category, confidence, needsSetup = false) {
-    // Remove existing badge container
-    const existing = element.querySelector('.lfc-badge-container');
+    // Remove existing category header
+    const existing = element.querySelector('.lfc-category-header');
     if (existing) {
       existing.remove();
     }
 
-    // Create container for badge and save button
-    const container = document.createElement('div');
-    container.className = 'lfc-badge-container';
+    // Create category header bar
+    const header = document.createElement('div');
+    header.className = 'lfc-category-header';
 
     const badge = document.createElement('div');
     badge.className = 'lfc-badge';
 
     let displayText = category;
     let badgeClass = 'lfc-badge-default';
+    let headerClass = 'lfc-header-default';
 
     if (needsSetup) {
       badgeClass = 'lfc-badge-setup';
+      headerClass = 'lfc-header-setup';
       displayText = 'Setup Required';
       badge.style.cursor = 'pointer';
+      badge.style.pointerEvents = 'auto';
       badge.addEventListener('click', () => {
         chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS_PAGE' });
       });
     } else if (category === 'Error' || category === 'API Error') {
       badgeClass = 'lfc-badge-error';
+      headerClass = 'lfc-header-error';
       displayText = 'Error';
     } else if (category === 'Uncategorized') {
       badgeClass = 'lfc-badge-uncategorized';
+      headerClass = 'lfc-header-uncategorized';
       displayText = 'Uncategorized';
     } else {
       badgeClass = getCategoryClass(category);
+      headerClass = getHeaderClass(category);
     }
 
+    header.classList.add(headerClass);
     badge.className = `lfc-badge ${badgeClass}`;
     badge.textContent = displayText;
     badge.title = needsSetup
       ? 'Click to configure OpenAI API key'
       : `Category: ${category}\nConfidence: ${(confidence * 100).toFixed(1)}%`;
 
-    container.appendChild(badge);
+    header.appendChild(badge);
 
-    // Add save button (only if not setup required or error)
-    if (!needsSetup && category !== 'Error' && category !== 'API Error') {
-      const saveBtn = createSaveButton(element, category, confidence);
-      container.appendChild(saveBtn);
-    }
-
-    // Position container
-    element.style.position = 'relative';
+    // Store category data on element
     element.dataset.lfcCategory = normalizeCategoryId(category);
     element.dataset.lfcCategoryLabel = category;
-    element.appendChild(container);
+
+    // Prepend header as first child of post
+    element.insertBefore(header, element.firstChild);
+
+    // Add save button next to send button in social actions bar
+    if (!needsSetup && category !== 'Error' && category !== 'API Error') {
+      addSaveButtonToSocialBar(element, category, confidence);
+    }
 
     if (filterBarEl) {
       refreshFilterUI();
     }
   }
 
-  function createSaveButton(postElement, category, confidence) {
+  function getHeaderClass(category) {
+    const categoryId = normalizeCategoryId(category);
+    const headerMap = {
+      'promoted': 'lfc-header-promoted',
+      'job-posting': 'lfc-header-job',
+      'thought-leadership': 'lfc-header-thought',
+      'company-news': 'lfc-header-news',
+      'personal-achievement': 'lfc-header-achievement',
+    };
+    return headerMap[categoryId] || 'lfc-header-default';
+  }
+
+  function addSaveButtonToSocialBar(postElement, category, confidence) {
+    // Find the social actions bar (contains Like, Comment, Repost, Send buttons)
+    const socialActionsBar = postElement.querySelector('.social-details-social-activity-actions, .feed-shared-social-action-bar');
+    if (!socialActionsBar) return;
+
+    // Check if we already added a save button
+    if (socialActionsBar.querySelector('.lfc-save-btn')) return;
+
+    // Find the send button to insert after it
+    const sendButton = socialActionsBar.querySelector('button[aria-label*="Send"], button[aria-label*="send"], .social-reshare-button, [data-control-name="share"]');
+
+    const saveBtn = createSaveButton(postElement, category, confidence, true);
+
+    if (sendButton && sendButton.parentElement) {
+      // Insert after the send button
+      sendButton.parentElement.insertAdjacentElement('afterend', saveBtn);
+    } else {
+      // Fallback: append to the end of the social actions bar
+      socialActionsBar.appendChild(saveBtn);
+    }
+  }
+
+  function createSaveButton(postElement, category, confidence, inline = false) {
     const postId = postElement.dataset.lfcPostId;
     const isSaved = savedPostIds.has(postId);
 
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
-    saveBtn.className = `lfc-save-btn${isSaved ? ' lfc-save-btn--saved' : ''}`;
+    const inlineClass = inline ? ' lfc-save-btn--inline' : '';
+    saveBtn.className = `lfc-save-btn${inlineClass}${isSaved ? ' lfc-save-btn--saved' : ''}`;
     saveBtn.title = isSaved ? 'Post saved' : 'Save this post';
-    saveBtn.innerHTML = isSaved ? getSavedIcon() : getSaveIcon();
+
+    if (inline) {
+      // Inline style with text label like LinkedIn's buttons
+      saveBtn.innerHTML = isSaved
+        ? `${getSavedIcon()}<span>Saved</span>`
+        : `${getSaveIcon()}<span>Save</span>`;
+    } else {
+      saveBtn.innerHTML = isSaved ? getSavedIcon() : getSaveIcon();
+    }
 
     saveBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -1448,7 +1498,9 @@
 
       // Show saving state
       saveBtn.classList.add('lfc-save-btn--saving');
-      saveBtn.innerHTML = getSavingIcon();
+      saveBtn.innerHTML = inline
+        ? `${getSavingIcon()}<span>Saving...</span>`
+        : getSavingIcon();
 
       try {
         const response = await chrome.runtime.sendMessage({
@@ -1465,7 +1517,9 @@
           savedPostIds.add(postId);
           saveBtn.classList.remove('lfc-save-btn--saving');
           saveBtn.classList.add('lfc-save-btn--saved');
-          saveBtn.innerHTML = getSavedIcon();
+          saveBtn.innerHTML = inline
+            ? `${getSavedIcon()}<span>Saved</span>`
+            : getSavedIcon();
           saveBtn.title = 'Post saved';
         } else {
           throw new Error(response.error || 'Failed to save');
@@ -1473,7 +1527,9 @@
       } catch (error) {
         console.error('[LinkedIn Categorizer] Save failed:', error);
         saveBtn.classList.remove('lfc-save-btn--saving');
-        saveBtn.innerHTML = getSaveIcon();
+        saveBtn.innerHTML = inline
+          ? `${getSaveIcon()}<span>Save</span>`
+          : getSaveIcon();
         saveBtn.title = 'Save failed - click to retry';
       }
     });
@@ -1578,8 +1634,8 @@
       console.log('[LinkedIn Categorizer] Categories updated');
       // Clear cache to re-classify with new categories
       processedPosts.clear();
-      // Remove all existing badges
-      document.querySelectorAll('.lfc-badge').forEach(badge => badge.remove());
+      // Remove all existing category headers
+      document.querySelectorAll('.lfc-category-header').forEach(header => header.remove());
       document.querySelectorAll('[data-lfc-processed]').forEach(el => {
         delete el.dataset.lfcProcessed;
       });
@@ -1596,7 +1652,7 @@
     if (changes.enabled) {
       isEnabled = changes.enabled.newValue !== false;
       if (!isEnabled) {
-        document.querySelectorAll('.lfc-badge').forEach(badge => badge.remove());
+        document.querySelectorAll('.lfc-category-header').forEach(header => header.remove());
         stopAutoScroll();
         stopObserver();
         removeScrollListener();
