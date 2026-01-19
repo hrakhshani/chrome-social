@@ -14,10 +14,6 @@
     AUTO_SCROLL_INTERVAL_MS: 2000
   };
 
-  const SESSION_STORAGE_KEYS = {
-    SKIP: 'lfcSessionSkipped'
-  };
-
   const TIMER_PRESETS = [
     { label: '30s', value: 30000 },
     { label: '50s', value: 50000 },
@@ -80,26 +76,14 @@
   }
 
   function loadSessionSkipState() {
-    try {
-      const stored = sessionStorage.getItem(SESSION_STORAGE_KEYS.SKIP);
-      sessionSkipped = stored === 'true';
-    } catch (error) {
-      console.warn('[LinkedIn Categorizer] Could not read session skip flag:', error);
-      sessionSkipped = false;
-    }
+    // Skip state is only runtime - resets on page refresh
+    sessionSkipped = false;
   }
 
   function persistSessionSkipState(value) {
+    // Only keep in runtime memory - don't persist to storage
+    // This way, refreshing the page will show the warmup overlay again
     sessionSkipped = value;
-    try {
-      if (value) {
-        sessionStorage.setItem(SESSION_STORAGE_KEYS.SKIP, 'true');
-      } else {
-        sessionStorage.removeItem(SESSION_STORAGE_KEYS.SKIP);
-      }
-    } catch (error) {
-      console.warn('[LinkedIn Categorizer] Could not persist session skip flag:', error);
-    }
   }
 
   async function sendClassifyRequest(post) {
@@ -596,81 +580,7 @@
   }
 
   function showSessionSkipBanner() {
-    removeSessionSkipBanner();
-    if (!document.body) return;
-
-    sessionBannerEl = document.createElement('div');
-    sessionBannerEl.className = 'lfc-session-banner';
-
-    const text = document.createElement('div');
-    text.className = 'lfc-session-banner__text';
-    text.textContent = 'LinkedIn Categorizer is paused for this session.';
-
-    const controls = document.createElement('div');
-    controls.className = 'lfc-session-banner__controls';
-
-    const label = document.createElement('span');
-    label.className = 'lfc-session-banner__label';
-    label.textContent = 'Warmup time';
-
-    const presets = document.createElement('div');
-    presets.className = 'lfc-session-banner__presets';
-
-    const timeInput = document.createElement('input');
-    timeInput.type = 'number';
-    timeInput.className = 'lfc-session-banner__input';
-    timeInput.min = '10';
-    timeInput.max = '300';
-    timeInput.value = Math.round(currentWarmupDuration / 1000);
-    timeInput.title = 'Warmup seconds (10-300)';
-
-    const updatePresetHighlight = (activeValue) => {
-      presets.querySelectorAll('.lfc-session-banner__preset').forEach(btn => {
-        const btnValue = parseInt(btn.dataset.value || '0', 10);
-        btn.classList.toggle('is-active', btnValue === activeValue);
-      });
-    };
-
-    TIMER_PRESETS.forEach(preset => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'lfc-session-banner__preset';
-      btn.dataset.value = String(preset.value);
-      btn.textContent = preset.label;
-      btn.classList.toggle('is-active', preset.value === currentWarmupDuration);
-      btn.addEventListener('click', () => {
-        setWarmupDuration(preset.value);
-        timeInput.value = Math.round(preset.value / 1000);
-        updatePresetHighlight(preset.value);
-      });
-      presets.appendChild(btn);
-    });
-
-    timeInput.addEventListener('change', () => {
-      const seconds = parseInt(timeInput.value, 10);
-      if (seconds >= 10 && seconds <= 300) {
-        const duration = seconds * 1000;
-        setWarmupDuration(duration);
-        updatePresetHighlight(duration);
-      }
-    });
-
-    const resumeBtn = document.createElement('button');
-    resumeBtn.type = 'button';
-    resumeBtn.className = 'lfc-session-banner__resume';
-    resumeBtn.textContent = 'Use extension now';
-    resumeBtn.addEventListener('click', () => {
-      resumeSessionFromSkip();
-    });
-
-    controls.appendChild(label);
-    controls.appendChild(presets);
-    controls.appendChild(timeInput);
-    controls.appendChild(resumeBtn);
-
-    sessionBannerEl.appendChild(text);
-    sessionBannerEl.appendChild(controls);
-    document.body.appendChild(sessionBannerEl);
+    // Do nothing - let LinkedIn load normally when skipped
   }
 
   function removeSessionSkipBanner() {
@@ -680,12 +590,6 @@
     sessionBannerEl = null;
   }
 
-  function resumeSessionFromSkip() {
-    persistSessionSkipState(false);
-    removeSessionSkipBanner();
-    resetRuntimeState();
-    init();
-  }
 
   function renderFilterBar() {
     removeFilterBar();
