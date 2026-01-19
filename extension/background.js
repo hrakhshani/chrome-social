@@ -297,7 +297,9 @@ async function getPosts({ category = null, limit = 50, offset = 0 } = {}) {
       let posts = request.result.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
       if (category) {
-        posts = posts.filter(p => p.category === category || p.category_id === category);
+        // Case-insensitive category comparison
+        const categoryLower = category.toLowerCase();
+        posts = posts.filter(p => p.category?.toLowerCase() === categoryLower || p.category_id?.toLowerCase() === categoryLower);
       }
 
       const total = posts.length;
@@ -322,10 +324,12 @@ async function getCategories() {
       const categories = new Map();
       request.result.forEach(post => {
         if (post.category) {
-          if (!categories.has(post.category)) {
-            categories.set(post.category, { name: post.category, id: post.category_id, count: 0 });
+          // Use lowercase key for case-insensitive grouping
+          const categoryKey = post.category.toLowerCase();
+          if (!categories.has(categoryKey)) {
+            categories.set(categoryKey, { name: post.category, id: post.category_id, count: 0 });
           }
-          categories.get(post.category).count++;
+          categories.get(categoryKey).count++;
         }
       });
       resolve(Array.from(categories.values()));

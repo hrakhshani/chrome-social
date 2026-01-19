@@ -157,8 +157,9 @@ class StorageManager {
         if (cursor) {
           const post = cursor.value;
 
-          // Apply category filter if specified
-          if (!category || post.category === category || post.category_id === category) {
+          // Apply category filter if specified (case-insensitive)
+          const categoryLower = category ? category.toLowerCase() : null;
+          if (!category || post.category?.toLowerCase() === categoryLower || post.category_id?.toLowerCase() === categoryLower) {
             if (posts.length >= offset && posts.length < offset + limit) {
               posts.push(post);
             }
@@ -212,15 +213,17 @@ class StorageManager {
     const categories = new Map();
 
     posts.forEach(post => {
-      if (post.category && !categories.has(post.category)) {
-        categories.set(post.category, {
-          name: post.category,
-          id: post.category_id || this.normalizeCategoryId(post.category),
-          count: 0
-        });
-      }
       if (post.category) {
-        categories.get(post.category).count++;
+        // Use lowercase key for case-insensitive grouping
+        const categoryKey = post.category.toLowerCase();
+        if (!categories.has(categoryKey)) {
+          categories.set(categoryKey, {
+            name: post.category,
+            id: post.category_id || this.normalizeCategoryId(post.category),
+            count: 0
+          });
+        }
+        categories.get(categoryKey).count++;
       }
     });
 
