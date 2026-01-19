@@ -437,6 +437,120 @@ body.lfc-hide-content > *:not(.lfc-screen-overlay) {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
+/* ============================================
+   LinkedIn-like Layout: Fixed Sidebars with Scrollable Feed
+   ============================================
+   Only the middle column (feed) should scroll.
+   Left and right sidebars remain fixed in viewport.
+*/
+
+/* Main scaffold layout container - enable CSS grid for proper layout control */
+.scaffold-layout {
+  display: grid !important;
+  grid-template-columns: 225px 1fr 300px !important;
+  gap: 24px !important;
+  max-width: 1128px !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+/* Alternative selector for different LinkedIn layouts */
+.scaffold-layout-container--reflow {
+  overflow: visible !important;
+}
+
+/* Left sidebar - fixed position */
+.scaffold-layout__aside {
+  position: sticky !important;
+  top: 52px !important; /* Below LinkedIn's top navigation bar */
+  height: fit-content !important;
+  max-height: calc(100vh - 68px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  align-self: start !important;
+  z-index: 100 !important;
+}
+
+/* Style the scrollbar for left sidebar to be subtle */
+.scaffold-layout__aside::-webkit-scrollbar {
+  width: 4px;
+}
+
+.scaffold-layout__aside::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scaffold-layout__aside::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+
+.scaffold-layout__aside::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+/* Main feed area - normal scroll within the page flow */
+.scaffold-layout__main,
+.scaffold-layout__content {
+  min-height: auto !important;
+  overflow: visible !important;
+}
+
+/* Right sidebar - fixed position */
+.scaffold-layout__sidebar {
+  position: sticky !important;
+  top: 52px !important; /* Below LinkedIn's top navigation bar */
+  height: fit-content !important;
+  max-height: calc(100vh - 68px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  align-self: start !important;
+  z-index: 100 !important;
+}
+
+/* Style the scrollbar for right sidebar to be subtle */
+.scaffold-layout__sidebar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.scaffold-layout__sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scaffold-layout__sidebar::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+
+.scaffold-layout__sidebar::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+/* Additional selectors for LinkedIn's various sidebar containers */
+[role="region"][aria-label="Side Bar"] {
+  position: sticky !important;
+  top: 52px !important;
+  height: fit-content !important;
+  max-height: calc(100vh - 68px) !important;
+  overflow-y: auto !important;
+  align-self: start !important;
+}
+
+/* Ensure inner sidebar content doesn't break the layout */
+.scaffold-layout__aside > *,
+.scaffold-layout__sidebar > * {
+  max-width: 100% !important;
+}
+
+/* Handle the reflow layout variant */
+.scaffold-layout-container--reflow .scaffold-layout__aside,
+.scaffold-layout-container--reflow .scaffold-layout__sidebar {
+  position: sticky !important;
+  top: 52px !important;
+}
+
 /* Filter bar - inline in LinkedIn's left sidebar */
 .lfc-filter-bar {
   position: static;

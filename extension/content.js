@@ -52,27 +52,60 @@
   let observerThrottle = null;
   let scrollThrottle = null;
 
+  // Check if extension context is still valid
+  // Must be defined early as it's used by many functions
+  function isExtensionContextValid() {
+    try {
+      // This will throw if the context is invalidated
+      return !!chrome.runtime?.id;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Safe wrapper for chrome.runtime.sendMessage - fails silently
+  async function safeSendMessage(message) {
+    if (!isExtensionContextValid()) return null;
+    try {
+      return await chrome.runtime.sendMessage(message);
+    } catch (e) {
+      // Silently fail - context may be invalidated
+      return null;
+    }
+  }
+
+  // Safe wrapper for chrome.storage.sync.get - fails silently
+  async function safeStorageGet(keys) {
+    if (!isExtensionContextValid()) return {};
+    try {
+      return await chrome.storage.sync.get(keys);
+    } catch (e) {
+      // Silently fail - context may be invalidated
+      return {};
+    }
+  }
+
+  // Safe wrapper for chrome.storage.sync.set - fails silently
+  async function safeStorageSet(items) {
+    if (!isExtensionContextValid()) return;
+    try {
+      await chrome.storage.sync.set(items);
+    } catch (e) {
+      // Silently fail - context may be invalidated
+    }
+  }
+
   // Load saved warmup duration preference
   async function loadWarmupDurationPreference() {
-    try {
-      const result = await chrome.storage.sync.get(['warmupDuration']);
-      if (result.warmupDuration && typeof result.warmupDuration === 'number') {
-        currentWarmupDuration = result.warmupDuration;
-        console.log(`[LinkedIn Categorizer] Loaded warmup duration preference: ${currentWarmupDuration / 1000}s`);
-      }
-    } catch (error) {
-      console.warn('[LinkedIn Categorizer] Could not load warmup duration preference:', error);
+    const result = await safeStorageGet(['warmupDuration']);
+    if (result.warmupDuration && typeof result.warmupDuration === 'number') {
+      currentWarmupDuration = result.warmupDuration;
     }
   }
 
   // Save warmup duration preference
   async function saveWarmupDurationPreference(durationMs) {
-    try {
-      await chrome.storage.sync.set({ warmupDuration: durationMs });
-      console.log(`[LinkedIn Categorizer] Saved warmup duration preference: ${durationMs / 1000}s`);
-    } catch (error) {
-      console.warn('[LinkedIn Categorizer] Could not save warmup duration preference:', error);
-    }
+    await safeStorageSet({ warmupDuration: durationMs });
   }
 
   function loadSessionSkipState() {
@@ -87,37 +120,36 @@
   }
 
   async function sendClassifyRequest(post) {
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: 'CLASSIFY_POST',
-        post: post,
-        categories: categories
-      });
-      return response;
-    } catch (error) {
-      console.warn('[LinkedIn Categorizer] Classification request failed:', error.message);
+    const response = await safeSendMessage({
+      type: 'CLASSIFY_POST',
+      post: post,
+      categories: categories
+    });
+
+    // If no response (context invalidated), return silent offline state
+    if (!response) {
       return {
-        category: 'Error',
-        category_id: 'error',
-        confidence: 0,
-        error: error.message
+        category: 'Offline',
+        category_id: 'offline',
+        confidence: 0
       };
     }
+    return response;
   }
 
   async function checkApiStatus() {
-    try {
-      const response = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
-      return response;
-    } catch (error) {
-      console.warn('[LinkedIn Categorizer] Status check failed:', error.message);
+    const response = await safeSendMessage({ type: 'GET_STATUS' });
+    // If no response, return default state
+    if (!response) {
       return { configured: false, enabled: true };
     }
+    return response;
   }
 
   // ===== INITIALIZATION =====
   async function init() {
-    console.log('[LinkedIn Categorizer] Initializing...');
+    // Early exit if extension context is invalid
+    if (!isExtensionContextValid()) return;
 
     loadSessionSkipState();
 
@@ -126,7 +158,6 @@
 
     // Check if session was skipped
     if (sessionSkipped) {
-      console.log('[LinkedIn Categorizer] Session skipped by user');
       showSessionSkipBanner();
       return;
     }
@@ -134,22 +165,17 @@
     resetRuntimeState();
 
     // Load settings
-    const settings = await chrome.storage.sync.get(['enabled', 'categories']);
+    const settings = await safeStorageGet(['enabled', 'categories']);
     isEnabled = settings.enabled !== false;
     categories = settings.categories || getDefaultCategories();
 
     if (!isEnabled) {
-      console.log('[LinkedIn Categorizer] Extension disabled');
       return;
     }
 
     // Check API status
     const status = await checkApiStatus();
     apiConfigured = status.configured;
-
-    if (!apiConfigured) {
-      console.log('[LinkedIn Categorizer] API not configured - showing setup required badges');
-    }
 
     // Start observing feed
     startObserver();
@@ -162,7 +188,6 @@
 
   function skipSession() {
     persistSessionSkipState(true);
-    console.log('[LinkedIn Categorizer] Extension skipped for this session');
 
     // Stop all active processes first
     clearTimeout(warmupTimer);
@@ -287,19 +312,14 @@
       return { category: 'Setup Required', category_id: 'setup-required', confidence: 0, needsSetup: true };
     }
 
-    try {
-      const result = await sendClassifyRequest(postData);
+    const result = await sendClassifyRequest(postData);
 
-      if (result.error && result.category_id === 'setup-required') {
-        apiConfigured = false;
-        return { category: 'Setup Required', category_id: 'setup-required', confidence: 0, needsSetup: true };
-      }
-
-      return result;
-    } catch (error) {
-      console.error('[LinkedIn Categorizer] Classification error:', error);
-      return { category: 'Error', category_id: 'error', confidence: 0 };
+    if (result.error && result.category_id === 'setup-required') {
+      apiConfigured = false;
+      return { category: 'Setup Required', category_id: 'setup-required', confidence: 0, needsSetup: true };
     }
+
+    return result;
   }
 
   // ===== WARMUP & FILTERING =====
@@ -319,7 +339,6 @@
 
   function setWarmupDuration(durationMs) {
     currentWarmupDuration = durationMs;
-    console.log(`[LinkedIn Categorizer] Warmup duration set to ${durationMs / 1000}s`);
     // Save preference for future sessions
     saveWarmupDurationPreference(durationMs);
   }
@@ -866,7 +885,6 @@
     }
 
     const postElements = findPostElements();
-    console.log(`[LinkedIn Categorizer] Found ${postElements.length} posts`);
 
     postElements.forEach(element => {
       if (element.dataset.lfcProcessed) return;
@@ -1118,8 +1136,7 @@
         commentsCount,
         isPromoted
       };
-    } catch (error) {
-      console.error('[LinkedIn Categorizer] Error extracting post data:', error);
+    } catch (e) {
       return null;
     }
   }
@@ -1258,8 +1275,8 @@
 
       // Overlay badge
       overlayBadge(element, result.category, result.confidence || 0, result.needsSetup);
-    } catch (error) {
-      console.error('[LinkedIn Categorizer] Error processing post:', error);
+    } catch (e) {
+      // Silently fail
       overlayBadge(element, 'Error', 0, false);
     }
   }
@@ -1290,7 +1307,7 @@
       badge.style.cursor = 'pointer';
       badge.style.pointerEvents = 'auto';
       badge.addEventListener('click', () => {
-        chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS_PAGE' });
+        safeSendMessage({ type: 'OPEN_OPTIONS_PAGE' });
       });
     } else if (category === 'Error' || category === 'API Error') {
       badgeClass = 'lfc-badge-error';
@@ -1414,7 +1431,6 @@
       // Extract post data
       const postData = extractPostData(postElement);
       if (!postData) {
-        console.warn('[LinkedIn Categorizer] Could not extract post data for saving');
         return;
       }
 
@@ -1424,30 +1440,26 @@
         ? `${getSavingIcon()}<span>Saving...</span>`
         : getSavingIcon();
 
-      try {
-        const response = await chrome.runtime.sendMessage({
-          type: 'SAVE_POST',
-          post: {
-            ...postData,
-            category: category,
-            category_id: normalizeCategoryId(category),
-            confidence: confidence
-          }
-        });
-
-        if (response.success) {
-          savedPostIds.add(postId);
-          saveBtn.classList.remove('lfc-save-btn--saving');
-          saveBtn.classList.add('lfc-save-btn--saved');
-          saveBtn.innerHTML = inline
-            ? `${getSavedIcon()}<span>Saved</span>`
-            : getSavedIcon();
-          saveBtn.title = 'Post saved';
-        } else {
-          throw new Error(response.error || 'Failed to save');
+      const response = await safeSendMessage({
+        type: 'SAVE_POST',
+        post: {
+          ...postData,
+          category: category,
+          category_id: normalizeCategoryId(category),
+          confidence: confidence
         }
-      } catch (error) {
-        console.error('[LinkedIn Categorizer] Save failed:', error);
+      });
+
+      if (response?.success) {
+        savedPostIds.add(postId);
+        saveBtn.classList.remove('lfc-save-btn--saving');
+        saveBtn.classList.add('lfc-save-btn--saved');
+        saveBtn.innerHTML = inline
+          ? `${getSavedIcon()}<span>Saved</span>`
+          : getSavedIcon();
+        saveBtn.title = 'Post saved';
+      } else {
+        // Silently reset button state on failure
         saveBtn.classList.remove('lfc-save-btn--saving');
         saveBtn.innerHTML = inline
           ? `${getSaveIcon()}<span>Save</span>`
@@ -1515,8 +1527,6 @@
       childList: true,
       subtree: true
     });
-
-    console.log('[LinkedIn Categorizer] Observer started');
   }
 
   function stopObserver() {
@@ -1550,46 +1560,59 @@
   }
 
   // ===== STORAGE LISTENER =====
-  chrome.storage.onChanged.addListener((changes) => {
-    if (changes.categories) {
-      categories = changes.categories.newValue || getDefaultCategories();
-      console.log('[LinkedIn Categorizer] Categories updated');
-      // Clear cache to re-classify with new categories
-      processedPosts.clear();
-      // Remove all existing category headers
-      document.querySelectorAll('.lfc-category-header').forEach(header => header.remove());
-      document.querySelectorAll('[data-lfc-processed]').forEach(el => {
-        delete el.dataset.lfcProcessed;
-      });
-      restoreAllFilteredPosts();
-      if (filterBarEl) {
-        renderFilterBar();
-      }
-      if (!sessionSkipped) {
-        refreshFilterUI();
-        detectAndProcessPosts({ force: true });
-      }
-    }
+  // Wrap in try-catch to handle invalidated context - fails silently
+  function setupStorageListener() {
+    if (!isExtensionContextValid()) return;
 
-    if (changes.enabled) {
-      isEnabled = changes.enabled.newValue !== false;
-      if (!isEnabled) {
-        document.querySelectorAll('.lfc-category-header').forEach(header => header.remove());
-        stopAutoScroll();
-        stopObserver();
-        removeScrollListener();
-        removeWarmupOverlay();
-        removeFilterBar();
-        removeSessionSkipBanner();
-        persistSessionSkipState(false);
-        restoreAllFilteredPosts();
-        removeHiddenBin();
-        setBodyObscured(false);
-      } else {
-        init();
-      }
+    try {
+      chrome.storage.onChanged.addListener((changes) => {
+        // Skip if context is now invalid
+        if (!isExtensionContextValid()) return;
+
+        if (changes.categories) {
+          categories = changes.categories.newValue || getDefaultCategories();
+          // Clear cache to re-classify with new categories
+          processedPosts.clear();
+          // Remove all existing category headers
+          document.querySelectorAll('.lfc-category-header').forEach(header => header.remove());
+          document.querySelectorAll('[data-lfc-processed]').forEach(el => {
+            delete el.dataset.lfcProcessed;
+          });
+          restoreAllFilteredPosts();
+          if (filterBarEl) {
+            renderFilterBar();
+          }
+          if (!sessionSkipped) {
+            refreshFilterUI();
+            detectAndProcessPosts({ force: true });
+          }
+        }
+
+        if (changes.enabled) {
+          isEnabled = changes.enabled.newValue !== false;
+          if (!isEnabled) {
+            document.querySelectorAll('.lfc-category-header').forEach(header => header.remove());
+            stopAutoScroll();
+            stopObserver();
+            removeScrollListener();
+            removeWarmupOverlay();
+            removeFilterBar();
+            removeSessionSkipBanner();
+            persistSessionSkipState(false);
+            restoreAllFilteredPosts();
+            removeHiddenBin();
+            setBodyObscured(false);
+          } else {
+            init();
+          }
+        }
+      });
+    } catch (e) {
+      // Silently fail - extension context may be invalid
     }
-  });
+  }
+
+  setupStorageListener();
 
   // ===== START =====
   let initAttempts = 0;
@@ -1598,20 +1621,13 @@
 
   function safeInit() {
     // Prevent double initialization
-    if (hasInitialized) {
-      console.log('[LinkedIn Categorizer] Already initialized, skipping');
-      return;
-    }
+    if (hasInitialized) return;
 
     // Ensure we're on the LinkedIn feed page
-    if (!window.location.href.includes('linkedin.com/feed')) {
-      console.log('[LinkedIn Categorizer] Not on feed page, skipping initialization');
-      return;
-    }
+    if (!window.location.href.includes('linkedin.com/feed')) return;
 
     // Wait for body to be available
     if (!document.body) {
-      console.log('[LinkedIn Categorizer] Body not ready, waiting...');
       scheduleRetry();
       return;
     }
@@ -1619,13 +1635,11 @@
     // Wait for main content area to be available (LinkedIn's SPA needs this)
     const mainContent = document.querySelector('main') || document.querySelector('[role="main"]');
     if (!mainContent) {
-      console.log('[LinkedIn Categorizer] Main content not ready, waiting...');
       scheduleRetry();
       return;
     }
 
     hasInitialized = true;
-    console.log('[LinkedIn Categorizer] Main content found, initializing...');
     init();
   }
 
@@ -1633,8 +1647,6 @@
     initAttempts++;
     if (initAttempts < MAX_INIT_ATTEMPTS) {
       setTimeout(safeInit, 500);
-    } else {
-      console.warn('[LinkedIn Categorizer] Failed to initialize after max attempts');
     }
   }
 
@@ -1651,14 +1663,12 @@
         const wasOnFeedBefore = previousUrl.includes('linkedin.com/feed');
 
         if (isNowOnFeed && !wasOnFeedBefore) {
-          console.log('[LinkedIn Categorizer] SPA navigation to feed detected');
           // Reset state for fresh initialization
           hasInitialized = false;
           initAttempts = 0;
           safeInit();
         } else if (!isNowOnFeed && wasOnFeedBefore) {
           // Navigated away from feed - clean up
-          console.log('[LinkedIn Categorizer] Navigated away from feed, cleaning up');
           resetRuntimeState();
           hasInitialized = false;
         }
