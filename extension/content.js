@@ -14,6 +14,48 @@
     AUTO_SCROLL_INTERVAL_MS: 2000
   };
 
+  // Default LinkedIn selectors - can be overridden by user settings
+  const DEFAULT_SELECTORS = {
+    postContainers: [
+      '[data-view-name="feed-full-update"]',
+      'div[role="listitem"]'
+    ],
+    postContent: [
+      '[data-view-name="feed-commentary"]',
+      '.feed-shared-update-v2__description',
+      '.feed-shared-text__text-view',
+      '.feed-shared-inline-show-more-text',
+      '[dir="ltr"]'
+    ],
+    authorImage: [
+      '[data-view-name="feed-actor-image"] img',
+      '[data-view-name="feed-actor-image"]',
+      '.update-components-actor__image img',
+      '.feed-shared-actor__avatar img',
+      'img.feed-shared-actor__avatar-image'
+    ],
+    reactionCount: [
+      '[data-view-name="feed-reaction-count"]',
+      '.social-details-social-counts__reactions .t-12',
+      '.social-details-social-counts__count-value'
+    ],
+    commentCount: [
+      '[data-view-name="feed-comment-count"]',
+      '.comment-icon + span',
+      'button[data-control-name*="comments_count"] span'
+    ],
+    socialActionsBar: [
+      '.social-details-social-activity-actions',
+      '.feed-shared-social-action-bar',
+      '[data-view-name*="feed-action"]'
+    ],
+    shareButton: [
+      '[data-view-name="feed-share-button"]',
+      'button[aria-label*="Send"]',
+      'button[aria-label*="send"]'
+    ]
+  };
+
   const TIMER_PRESETS = [
     { label: '30s', value: 30000 },
     { label: '50s', value: 50000 },
@@ -24,6 +66,7 @@
   let isEnabled = true;
   let apiConfigured = false;
   let categories = [];
+  let selectors = { ...DEFAULT_SELECTORS }; // Current selectors (can be customized by user)
   let processedPosts = new Map(); // postId -> {category, confidence, timestamp}
   let pendingPosts = new Set();
   let savedPostIds = new Set(); // Track which posts user has manually saved
@@ -165,9 +208,10 @@
     resetRuntimeState();
 
     // Load settings
-    const settings = await safeStorageGet(['enabled', 'categories']);
+    const settings = await safeStorageGet(['enabled', 'categories', 'selectors']);
     isEnabled = settings.enabled !== false;
     categories = settings.categories || getDefaultCategories();
+    selectors = settings.selectors || { ...DEFAULT_SELECTORS };
 
     if (!isEnabled) {
       return;
@@ -912,19 +956,16 @@
   }
 
   function findPostElements() {
-    // Multiple selectors for robustness
-    const selectors = [
-      'div.feed-shared-update-v2',
-      'div[data-urn*="urn:li:activity"]',
-      'div.feed-shared-update-v2__description-wrapper',
-    ];
-
     const posts = [];
-    selectors.forEach(selector => {
+    const seen = new Set();
+
+    selectors.postContainers.forEach(selector => {
       document.querySelectorAll(selector).forEach(el => {
         // Find the root post container
-        const postContainer = el.closest('div.feed-shared-update-v2') || el;
-        if (!posts.includes(postContainer)) {
+        const postContainer = el.closest(selectors.postContainers[0]) || el;
+
+        if (postContainer && !seen.has(postContainer)) {
+          seen.add(postContainer);
           posts.push(postContainer);
         }
       });
@@ -935,18 +976,10 @@
 
   function extractPostData(element) {
     try {
-      // Extract text content
+      // Extract text content using configurable selectors
       let text = '';
 
-      // Try multiple selectors for post content
-      const contentSelectors = [
-        '.feed-shared-update-v2__description',
-        '.feed-shared-text__text-view',
-        '.feed-shared-inline-show-more-text',
-        '[dir="ltr"]'
-      ];
-
-      for (const selector of contentSelectors) {
+      for (const selector of selectors.postContent) {
         const contentEl = element.querySelector(selector);
         if (contentEl) {
           text = contentEl.innerText || contentEl.textContent || '';
@@ -1062,7 +1095,7 @@
 
       // Extract links mentioned in the post content
       const postLinks = [];
-      const contentContainer = element.querySelector('.feed-shared-update-v2__description, .feed-shared-text__text-view, .feed-shared-inline-show-more-text');
+      const contentContainer = element.querySelector(selectors.postContent.join(', '));
       if (contentContainer) {
         const links = contentContainer.querySelectorAll('a[href]');
         links.forEach(link => {
@@ -1082,35 +1115,27 @@
         });
       }
 
-      // Extract author image
+      // Extract author image using configurable selectors
       let authorImageUrl = '';
-      const avatarSelectors = [
-        '.update-components-actor__image img',
-        '.feed-shared-actor__avatar img',
-        'img.feed-shared-actor__avatar-image',
-        'img.update-components-actor__avatar-image',
-        '.update-components-actor__avatar img',
-        '.ivm-view-attr__img--centered',
-        'img.EntityPhoto-circle-3',
-        'img.presence-entity__image',
-        'img[data-delayed-url]',
-        'img.profile-rail-card__member-photo'
-      ];
 
-      for (const selector of avatarSelectors) {
+      for (const selector of selectors.authorImage) {
         const imgEl = element.querySelector(selector);
         if (imgEl) {
-          authorImageUrl = imgEl.src || imgEl.dataset.delayedUrl || imgEl.dataset.ghostSrc || '';
-          // Make sure it's a valid image URL, not a placeholder
-          if (authorImageUrl && !authorImageUrl.includes('data:image/gif') && authorImageUrl.startsWith('http')) {
-            break;
+          // If it's a link element, look for img inside
+          const img = imgEl.tagName === 'IMG' ? imgEl : imgEl.querySelector('img');
+          if (img) {
+            authorImageUrl = img.src || img.dataset.delayedUrl || img.dataset.ghostSrc || '';
+            // Make sure it's a valid image URL, not a placeholder
+            if (authorImageUrl && !authorImageUrl.includes('data:image/gif') && authorImageUrl.startsWith('http')) {
+              break;
+            }
           }
           authorImageUrl = '';
         }
       }
 
       if (!authorImageUrl) {
-        const bgEl = element.querySelector('.feed-shared-actor__avatar, .update-components-actor__image, .update-components-actor__avatar');
+        const bgEl = element.querySelector(selectors.authorImage.join(', '));
         if (bgEl) {
           const bg = window.getComputedStyle(bgEl).backgroundImage;
           const match = bg && bg.match(/url\(["']?(.*?)["']?\)/);
@@ -1149,20 +1174,9 @@
         }
       }
 
-      // Extract engagement counts
-      const likesCount = extractCount(element, [
-        '.social-details-social-counts__reactions .t-12',
-        '.social-details-social-counts__reactions span[aria-hidden="true"]',
-        '.social-details-social-counts__count-value',
-        '[data-test-reactions-count]'
-      ]);
-
-      const commentsCount = extractCount(element, [
-        '.comment-icon + span',
-        'button[data-control-name*="comments_count"] span',
-        '.social-details-social-counts__comments .t-12',
-        '[data-test-comments-count]'
-      ]);
+      // Extract engagement counts using configurable selectors
+      const likesCount = extractCount(element, selectors.reactionCount);
+      const commentsCount = extractCount(element, selectors.commentCount);
 
       // Check if post is promoted (LinkedIn ads)
       const isPromoted = checkIfPromoted(element);
@@ -1408,15 +1422,15 @@
   }
 
   function addSaveButtonToSocialBar(postElement, category, confidence) {
-    // Find the social actions bar (contains Like, Comment, Repost, Send buttons)
-    const socialActionsBar = postElement.querySelector('.social-details-social-activity-actions, .feed-shared-social-action-bar');
+    // Find the social actions bar using configurable selectors
+    const socialActionsBar = postElement.querySelector(selectors.socialActionsBar.join(', '));
     if (!socialActionsBar) return;
 
     // Check if we already added a save button
     if (socialActionsBar.querySelector('.lfc-save-btn')) return;
 
-    // Find the send button container to understand the structure
-    const sendButton = socialActionsBar.querySelector('button[aria-label*="Send"], button[aria-label*="send"]');
+    // Find the send/share button using configurable selectors
+    const sendButton = socialActionsBar.querySelector(selectors.shareButton.join(', '));
 
     const saveBtn = createSaveButton(postElement, category, confidence, true);
 
@@ -1615,6 +1629,20 @@
       chrome.storage.onChanged.addListener((changes) => {
         // Skip if context is now invalid
         if (!isExtensionContextValid()) return;
+
+        if (changes.selectors) {
+          selectors = changes.selectors.newValue || { ...DEFAULT_SELECTORS };
+          // Clear cache and re-process with new selectors
+          processedPosts.clear();
+          document.querySelectorAll('.lfc-category-header').forEach(header => header.remove());
+          document.querySelectorAll('[data-lfc-processed]').forEach(el => {
+            delete el.dataset.lfcProcessed;
+          });
+          restoreAllFilteredPosts();
+          if (!sessionSkipped) {
+            detectAndProcessPosts({ force: true });
+          }
+        }
 
         if (changes.categories) {
           categories = changes.categories.newValue || getDefaultCategories();

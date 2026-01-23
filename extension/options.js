@@ -27,6 +27,47 @@ const DEFAULT_CATEGORIES = [
   }
 ];
 
+const DEFAULT_SELECTORS = {
+  postContainers: [
+    '[data-view-name="feed-full-update"]',
+    'div[role="listitem"]'
+  ],
+  postContent: [
+    '[data-view-name="feed-commentary"]',
+    '.feed-shared-update-v2__description',
+    '.feed-shared-text__text-view',
+    '.feed-shared-inline-show-more-text',
+    '[dir="ltr"]'
+  ],
+  authorImage: [
+    '[data-view-name="feed-actor-image"] img',
+    '[data-view-name="feed-actor-image"]',
+    '.update-components-actor__image img',
+    '.feed-shared-actor__avatar img',
+    'img.feed-shared-actor__avatar-image'
+  ],
+  reactionCount: [
+    '[data-view-name="feed-reaction-count"]',
+    '.social-details-social-counts__reactions .t-12',
+    '.social-details-social-counts__count-value'
+  ],
+  commentCount: [
+    '[data-view-name="feed-comment-count"]',
+    '.comment-icon + span',
+    'button[data-control-name*="comments_count"] span'
+  ],
+  socialActionsBar: [
+    '.social-details-social-activity-actions',
+    '.feed-shared-social-action-bar',
+    '[data-view-name*="feed-action"]'
+  ],
+  shareButton: [
+    '[data-view-name="feed-share-button"]',
+    'button[aria-label*="Send"]',
+    'button[aria-label*="send"]'
+  ]
+};
+
 let categories = [];
 let editingCategoryId = null;
 let apiKeyVisible = false;
@@ -41,7 +82,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 async function loadSettings() {
   try {
     // Load sync settings
-    const syncData = await chrome.storage.sync.get(['categories', 'enabled', 'openaiModel', 'savePosts']);
+    const syncData = await chrome.storage.sync.get(['categories', 'enabled', 'openaiModel', 'savePosts', 'selectors']);
     categories = syncData.categories || DEFAULT_CATEGORIES;
 
     const enabledCheckbox = document.getElementById('enableExtension');
@@ -52,6 +93,16 @@ async function loadSettings() {
 
     const modelSelect = document.getElementById('modelSelect');
     modelSelect.value = syncData.openaiModel || 'gpt-4o-mini';
+
+    // Load selectors
+    const selectors = syncData.selectors || DEFAULT_SELECTORS;
+    document.getElementById('selectorPostContainers').value = selectors.postContainers.join(', ');
+    document.getElementById('selectorPostContent').value = selectors.postContent.join(', ');
+    document.getElementById('selectorAuthorImage').value = selectors.authorImage.join(', ');
+    document.getElementById('selectorReactionCount').value = selectors.reactionCount.join(', ');
+    document.getElementById('selectorCommentCount').value = selectors.commentCount.join(', ');
+    document.getElementById('selectorSocialActionsBar').value = selectors.socialActionsBar.join(', ');
+    document.getElementById('selectorShareButton').value = selectors.shareButton.join(', ');
 
     // Load local settings (API key stored locally for security)
     const localData = await chrome.storage.local.get(['openaiApiKey']);
@@ -146,6 +197,9 @@ function attachEventListeners() {
   document.getElementById('openSavedPosts').addEventListener('click', () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('saved-posts.html') });
   });
+
+  // Reset selectors to defaults
+  document.getElementById('resetSelectorsBtn').addEventListener('click', resetSelectorsToDefaults);
 
   // Close modal on outside click
   document.getElementById('categoryModal').addEventListener('click', (e) => {
@@ -315,12 +369,24 @@ async function saveAllSettings() {
     const model = document.getElementById('modelSelect').value;
     const apiKey = document.getElementById('apiKey').value.trim();
 
+    // Parse selectors from inputs
+    const selectors = {
+      postContainers: parseSelectorInput('selectorPostContainers'),
+      postContent: parseSelectorInput('selectorPostContent'),
+      authorImage: parseSelectorInput('selectorAuthorImage'),
+      reactionCount: parseSelectorInput('selectorReactionCount'),
+      commentCount: parseSelectorInput('selectorCommentCount'),
+      socialActionsBar: parseSelectorInput('selectorSocialActionsBar'),
+      shareButton: parseSelectorInput('selectorShareButton')
+    };
+
     // Save sync settings
     await chrome.storage.sync.set({
       categories: categories,
       enabled: enabled,
       openaiModel: model,
-      savePosts: savePosts
+      savePosts: savePosts,
+      selectors: selectors
     });
 
     // Save API key locally (more secure)
@@ -332,6 +398,36 @@ async function saveAllSettings() {
   } catch (error) {
     console.error('Error saving settings:', error);
     showStatus('Error saving settings: ' + error.message, 'error');
+  }
+}
+
+function parseSelectorInput(inputId) {
+  const value = document.getElementById(inputId).value.trim();
+  if (!value) return [];
+
+  // Split by comma and trim each selector
+  return value.split(',').map(s => s.trim()).filter(s => s.length > 0);
+}
+
+async function resetSelectorsToDefaults() {
+  if (!confirm('Reset LinkedIn selectors to defaults? This will overwrite your custom selectors.')) {
+    return;
+  }
+
+  document.getElementById('selectorPostContainers').value = DEFAULT_SELECTORS.postContainers.join(', ');
+  document.getElementById('selectorPostContent').value = DEFAULT_SELECTORS.postContent.join(', ');
+  document.getElementById('selectorAuthorImage').value = DEFAULT_SELECTORS.authorImage.join(', ');
+  document.getElementById('selectorReactionCount').value = DEFAULT_SELECTORS.reactionCount.join(', ');
+  document.getElementById('selectorCommentCount').value = DEFAULT_SELECTORS.commentCount.join(', ');
+  document.getElementById('selectorSocialActionsBar').value = DEFAULT_SELECTORS.socialActionsBar.join(', ');
+  document.getElementById('selectorShareButton').value = DEFAULT_SELECTORS.shareButton.join(', ');
+
+  try {
+    await chrome.storage.sync.set({ selectors: DEFAULT_SELECTORS });
+    showStatus('Selectors reset to defaults', 'success');
+  } catch (error) {
+    console.error('Error resetting selectors:', error);
+    showStatus('Error resetting selectors: ' + error.message, 'error');
   }
 }
 

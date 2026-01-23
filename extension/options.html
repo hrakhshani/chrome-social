@@ -89,6 +89,56 @@
           </div>
         </section>
 
+        <section class="settings-section">
+          <div class="section-header">
+            <h2>LinkedIn Selectors</h2>
+            <button id="resetSelectorsBtn" class="btn btn-sm btn-secondary">Reset to Defaults</button>
+          </div>
+          <p class="hint">If LinkedIn changes their HTML structure and posts aren't being detected, update these selectors. Each field accepts multiple comma-separated CSS selectors.</p>
+
+          <div class="setting-item">
+            <label for="selectorPostContainers">Post Containers</label>
+            <input type="text" id="selectorPostContainers" placeholder="[data-view-name=&quot;feed-full-update&quot;], div[role=&quot;listitem&quot;]">
+            <p class="hint">Selectors that identify individual post elements in the feed</p>
+          </div>
+
+          <div class="setting-item">
+            <label for="selectorPostContent">Post Content</label>
+            <input type="text" id="selectorPostContent" placeholder="[data-view-name=&quot;feed-commentary&quot;], .feed-shared-update-v2__description">
+            <p class="hint">Selectors for the text content area of posts</p>
+          </div>
+
+          <div class="setting-item">
+            <label for="selectorAuthorImage">Author Image</label>
+            <input type="text" id="selectorAuthorImage" placeholder="[data-view-name=&quot;feed-actor-image&quot;] img">
+            <p class="hint">Selectors for author profile images</p>
+          </div>
+
+          <div class="setting-item">
+            <label for="selectorReactionCount">Reaction Count</label>
+            <input type="text" id="selectorReactionCount" placeholder="[data-view-name=&quot;feed-reaction-count&quot;]">
+            <p class="hint">Selectors for like/reaction counts</p>
+          </div>
+
+          <div class="setting-item">
+            <label for="selectorCommentCount">Comment Count</label>
+            <input type="text" id="selectorCommentCount" placeholder="[data-view-name=&quot;feed-comment-count&quot;]">
+            <p class="hint">Selectors for comment counts</p>
+          </div>
+
+          <div class="setting-item">
+            <label for="selectorSocialActionsBar">Social Actions Bar</label>
+            <input type="text" id="selectorSocialActionsBar" placeholder=".social-details-social-activity-actions, [data-view-name*=&quot;feed-action&quot;]">
+            <p class="hint">Selectors for the action buttons container (Like, Comment, Share, etc.)</p>
+          </div>
+
+          <div class="setting-item">
+            <label for="selectorShareButton">Share Button</label>
+            <input type="text" id="selectorShareButton" placeholder="[data-view-name=&quot;feed-share-button&quot;], button[aria-label*=&quot;Send&quot;]">
+            <p class="hint">Selectors for the Share/Send button</p>
+          </div>
+        </section>
+
         <section class="actions-section">
           <button id="saveSettings" class="btn btn-success">Save All Changes</button>
           <button id="resetDefaults" class="btn btn-danger">Reset to Defaults</button>
