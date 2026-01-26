@@ -1675,14 +1675,6 @@
     const actions = document.createElement('div');
     actions.className = 'lfc-filter-actions';
 
-    const continueBtn = document.createElement('button');
-    continueBtn.type = 'button';
-    continueBtn.className = 'lfc-filter-continue';
-    continueBtn.textContent = 'Load more posts';
-    continueBtn.dataset.role = 'lfc-continue';
-    continueBtn.addEventListener('click', continueScanningFromLastPost);
-
-    actions.appendChild(continueBtn);
     return actions;
   }
 
@@ -1890,19 +1882,6 @@ function hidePostElement(post) {
     rebuildFilterButtons();
     applyFilterToPosts();
     updateContinueButtonState();
-  }
-
-  function continueScanningFromLastPost() {
-    if (warmupActive) return;
-
-    const resumeTop = Math.max(lastFrozenScrollTop, window.scrollY || 0);
-    feedFrozen = false;
-    warmupActive = false;
-    updateContinueButtonState();
-    startObserver();
-    setupScrollListener();
-    window.scrollTo({ top: resumeTop, behavior: 'auto' });
-    startWarmupSequence({ continuation: true });
   }
 
   // ===== AUTO-SCAN SESSION (30 seconds) =====
