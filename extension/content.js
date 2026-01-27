@@ -1033,27 +1033,6 @@
     return result;
   }
 
-  // ===== WARMUP & FILTERING =====
-  function startWarmupSequence({ continuation = false } = {}) {
-    if (warmupActive || feedFrozen) {
-      debugLog('WARMUP', `Skipped: warmupActive=${warmupActive}, feedFrozen=${feedFrozen}`);
-      return;
-    }
-
-    warmupActive = true;
-    scanRound = continuation ? scanRound + 1 : 1;
-    debugLog('WARMUP', `Starting warmup: round=${scanRound}, duration=${currentWarmupDuration}ms, continuation=${continuation}`);
-    debugFeature('warmup', 'active', `Round ${scanRound}`);
-
-    showWarmupOverlay(currentWarmupDuration, { continuation });
-    startAutoScroll();
-
-    warmupTimer = setTimeout(() => {
-      endWarmupSequence();
-    }, currentWarmupDuration);
-    updateContinueButtonState();
-  }
-
   function setWarmupDuration(durationMs) {
     currentWarmupDuration = durationMs;
     // Save preference for future sessions
@@ -1097,10 +1076,10 @@
     removeWarmupOverlay(true);
     renderFilterBar();
     applyFilterToPosts();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
     updateContinueButtonState();
 
     debugLog('WARMUP', `Feed frozen. Total: scanned=${debugState.posts.scanned}, processed=${debugState.posts.processed}`);
+    
   }
 
   function freezeFeedProcessing() {
@@ -1292,6 +1271,8 @@
     warmupTimer = setTimeout(() => {
       endWarmupSequence();
     }, newDurationMs);
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function removeWarmupOverlay(showReadyMessage = false) {
@@ -1315,6 +1296,11 @@
           warmupOverlayEl?.remove();
           warmupOverlayEl = null;
           warmupProgressFillEl = null;
+          // Scroll to the first visible post after overlay is removed
+          const firstVisiblePost = document.querySelector('[data-lfc-post-id]:not([style*="display: none"])');
+          if (firstVisiblePost) {
+            firstVisiblePost.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
         }, 2500);
       } else {
         warmupOverlayEl.remove();
@@ -1928,6 +1914,17 @@ function hidePostElement(post) {
     endAutoScanSession();
   }
 
+  function isActuallyVisible(el) {
+    return !!(el.offsetParent || el.getClientRects().length);
+  }
+  
+  function scrollToFirstVisiblePost() {
+    const posts = Array.from(document.querySelectorAll('[data-lfc-post-id]'));
+    const first = posts.find(isActuallyVisible);
+    if (first) first.scrollIntoView({ block: 'start', behavior: 'auto' });
+    else window.scrollTo(0, 0);
+  }
+
   function endAutoScanSession() {
     debugLog('AUTO_SCAN', 'Ending auto-scan session');
     autoScanActive = false;
@@ -1941,7 +1938,11 @@ function hidePostElement(post) {
     feedFrozen = true;
 
     // Scroll to top
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // important: wait one more frame so layout settles
+    requestAnimationFrame(() => {
+      window.scrollTo(0, 0);                 // force to top
+      setTimeout(scrollToFirstVisiblePost, 100);
+    });
 
     // Show debug panel again if it was enabled
     if (debugPanelEl && debugState.enabled) {
