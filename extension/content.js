@@ -1667,6 +1667,11 @@
     button.textContent = label;
     button.addEventListener('click', () => {
       setActiveFilter(id);
+      // Scroll to the first visible post after filtering
+      const firstVisiblePost = document.querySelector('[data-lfc-post-id]:not([style*="display: none"])');
+      if (firstVisiblePost) {
+        firstVisiblePost.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     });
     return button;
   }
