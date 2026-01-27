@@ -437,6 +437,36 @@ body.lfc-hide-content > *:not(.lfc-screen-overlay) {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
+/* Initial choice overlay */
+.lfc-choice-overlay {
+  background: radial-gradient(circle at 20% 20%, rgba(10, 102, 194, 0.15), rgba(0, 65, 130, 0.3)),
+    linear-gradient(135deg, #0a66c2 0%, #004182 100%);
+}
+
+.lfc-choice-card {
+  text-align: center;
+}
+
+.lfc-choice-description {
+  font-size: 14px;
+  opacity: 0.95;
+  margin-bottom: 20px;
+  line-height: 1.5;
+}
+
+.lfc-choice-actions {
+  justify-content: center;
+}
+
+.lfc-autoscroll-btn {
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  color: #ffffff;
+}
+
+.lfc-autoscroll-btn:hover {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+}
+
 /* ============================================
    LinkedIn-like Layout: Fixed Sidebars with Scrollable Feed
    ============================================
@@ -636,6 +666,15 @@ body.lfc-hide-content > *:not(.lfc-screen-overlay) {
 .lfc-filter-continue:disabled {
   background: #9ca3af;
   cursor: not-allowed;
+}
+
+/* Jump to top & auto-scroll button active state */
+.lfc-jump-scroll-btn.lfc-jump-scroll-active {
+  background: #dc2626;
+}
+
+.lfc-jump-scroll-btn.lfc-jump-scroll-active:hover {
+  background: #b91c1c;
 }
 
 /* Hidden bin for filtered posts */

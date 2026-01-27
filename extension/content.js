@@ -886,13 +886,63 @@
     // Don't start observer/scroll listener yet - auto-scan will handle it
     // They will be started after the auto-scan session ends if needed
 
-    // Start 30-second auto-scan session (no overlays, no debug panel)
-    debugLog('INIT', 'Starting 30-second auto-scan session');
+    // Show initial choice overlay - let user decide to auto-scroll or continue normally
+    debugLog('INIT', 'Showing initial choice overlay');
     setTimeout(() => {
-      startAutoScanSession();
+      showInitialChoiceOverlay();
     }, 1500);
 
     debugLog('INIT', 'Initialization complete');
+  }
+
+  function showInitialChoiceOverlay() {
+    const overlay = document.createElement('div');
+    overlay.className = 'lfc-screen-overlay lfc-choice-overlay';
+    overlay.id = 'lfc-choice-overlay';
+
+    const card = document.createElement('div');
+    card.className = 'lfc-warmup-overlay lfc-choice-card';
+
+    const title = document.createElement('div');
+    title.className = 'lfc-warmup-title';
+    title.textContent = 'LinkedIn Feed Categorizer';
+
+    const description = document.createElement('div');
+    description.className = 'lfc-choice-description';
+    description.textContent = 'Would you like to auto-scroll and categorize your feed, or continue using LinkedIn normally?';
+
+    const actionsContainer = document.createElement('div');
+    actionsContainer.className = 'lfc-warmup-actions lfc-choice-actions';
+
+    // Continue normally button
+    const continueBtn = document.createElement('button');
+    continueBtn.type = 'button';
+    continueBtn.className = 'lfc-skip-session-btn';
+    continueBtn.textContent = 'Continue normally';
+    continueBtn.addEventListener('click', () => {
+      overlay.remove();
+      debugLog('INIT', 'User chose to continue normally');
+    });
+
+    // Auto-scroll button
+    const autoScrollBtn = document.createElement('button');
+    autoScrollBtn.type = 'button';
+    autoScrollBtn.className = 'lfc-start-now-btn lfc-autoscroll-btn';
+    autoScrollBtn.textContent = 'Auto-scroll & Categorize';
+    autoScrollBtn.addEventListener('click', () => {
+      overlay.remove();
+      debugLog('INIT', 'User chose to auto-scroll');
+      startAutoScanSession();
+    });
+
+    actionsContainer.appendChild(continueBtn);
+    actionsContainer.appendChild(autoScrollBtn);
+
+    card.appendChild(title);
+    card.appendChild(description);
+    card.appendChild(actionsContainer);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
   }
 
   function skipSession() {
@@ -1665,6 +1715,35 @@
   function renderFilterActions() {
     const actions = document.createElement('div');
     actions.className = 'lfc-filter-actions';
+
+    // Jump to top & auto-scroll button
+    const jumpScrollBtn = document.createElement('button');
+    jumpScrollBtn.type = 'button';
+    jumpScrollBtn.className = 'lfc-filter-continue lfc-jump-scroll-btn';
+    jumpScrollBtn.textContent = 'Jump to Top & Auto-scroll';
+    jumpScrollBtn.addEventListener('click', () => {
+      const isActive = jumpScrollBtn.classList.contains('lfc-jump-scroll-active');
+
+      if (isActive) {
+        // Stop auto-scroll
+        stopAutoScroll();
+        feedFrozen = true;
+        jumpScrollBtn.textContent = 'Jump to Top & Auto-scroll';
+        jumpScrollBtn.classList.remove('lfc-jump-scroll-active');
+      } else {
+        // Scroll to top first
+        window.scrollTo(0, 0);
+        // Unfreeze the feed so auto-scroll can process posts
+        feedFrozen = false;
+        // Start auto-scrolling
+        startAutoScroll();
+        // Update button to show active state
+        jumpScrollBtn.textContent = 'Scrolling... (Click to stop)';
+        jumpScrollBtn.classList.add('lfc-jump-scroll-active');
+      }
+    });
+
+    actions.appendChild(jumpScrollBtn);
 
     return actions;
   }
