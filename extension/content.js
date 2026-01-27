@@ -28,6 +28,7 @@
   let isEnabled = true;
   let apiConfigured = false;
   let categories = [];
+  let categoriesFromFile = false; // Track if categories were loaded from file
   let processedPosts = new Map(); // postId -> {category, confidence, timestamp}
   let pendingPosts = new Set();
   let savedPostIds = new Set(); // Track which posts user has manually saved
@@ -868,7 +869,18 @@
     // Load settings
     const settings = await safeStorageGet(['enabled', 'categories']);
     isEnabled = settings.enabled !== false;
-    categories = settings.categories || getDefaultCategories();
+
+    // Priority: 1. categories.json file, 2. user-defined via options, 3. defaults
+    const fileCategories = await loadCategoriesFromFile();
+    if (fileCategories) {
+      categories = fileCategories;
+      categoriesFromFile = true;
+      debugLog('INIT', `Using ${categories.length} categories from categories.json`);
+    } else {
+      categories = settings.categories || getDefaultCategories();
+      categoriesFromFile = false;
+      debugLog('INIT', `Using ${categories.length} categories from ${settings.categories ? 'user options' : 'defaults'}`);
+    }
     debugLog('INIT', `Settings loaded: enabled=${isEnabled}, categories=${categories.length}`);
 
     if (!isEnabled) {
@@ -1030,6 +1042,28 @@
     removeFilterBar();
     removeSessionSkipBanner();
     setBodyObscured(false);
+  }
+
+  // ===== LOAD CATEGORIES FROM FILE =====
+  async function loadCategoriesFromFile() {
+    try {
+      const url = chrome.runtime.getURL('categories.json');
+      const response = await fetch(url);
+      if (!response.ok) {
+        debugLog('CATEGORIES', 'categories.json not found or not accessible');
+        return null;
+      }
+      const data = await response.json();
+      if (Array.isArray(data) && data.length > 0) {
+        debugLog('CATEGORIES', `Loaded ${data.length} categories from categories.json`);
+        return data;
+      }
+      debugLog('CATEGORIES', 'categories.json is empty or invalid');
+      return null;
+    } catch (err) {
+      debugLog('CATEGORIES', `Failed to load categories.json: ${err.message}`);
+      return null;
+    }
   }
 
   function getDefaultCategories() {
@@ -2951,7 +2985,8 @@ function hidePostElement(post) {
         // Skip if context is now invalid
         if (!isExtensionContextValid()) return;
 
-        if (changes.categories) {
+        if (changes.categories && !categoriesFromFile) {
+          // Only update from storage if not using file-based categories
           categories = changes.categories.newValue || getDefaultCategories();
           // Clear cache to re-classify with new categories
           processedPosts.clear();

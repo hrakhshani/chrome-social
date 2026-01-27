@@ -1,0 +1,68 @@
+[
+    {
+      "id": "research",
+      "name": "Research & Publications",
+      "description": "Formal research outputs such as papers, reports, and experimental results",
+      "examples": "paper, results"
+    },
+    {
+      "id": "job-posting",
+      "name": "Jobs & Hiring",
+      "description": "Announcements related to open roles, hiring needs, or recruitment efforts",
+      "examples": "hiring, opening"
+    },
+    {
+      "id": "conference-event",
+      "name": "Conferences & Events",
+      "description": "Attendance, talks, or participation in professional events and conferences",
+      "examples": "conference, talk"
+    },
+    {
+      "id": "project-launch",
+      "name": "Projects & Launches",
+      "description": "Public announcements of new projects, products, or major updates",
+      "examples": "launch, release"
+    },
+    {
+      "id": "open-source",
+      "name": "Open Source & GitHub",
+      "description": "Updates about open-source work, repositories, or external contributions",
+      "examples": "repo, OSS"
+    },
+    {
+      "id": "learning-skills",
+      "name": "Learning & Skills",
+      "description": "Specific skills gained through courses, certifications, or hands-on learning",
+      "examples": "course, cert"
+    },
+    {
+      "id": "discussion",
+      "name": "Debate & Discussion",
+      "description": "Posts explicitly inviting discussion, questions, or differing viewpoints",
+      "examples": "discussion, debate"
+    },
+    {
+      "id": "startup",
+      "name": "Startups & Entrepreneurship",
+      "description": "Content related to building startups, early traction, or entrepreneurial progress",
+      "examples": "startup, funding"
+    },
+    {
+      "id": "foundation-models",
+      "name": "Foundation Models",
+      "description": "Topics focused on large-scale AI models, training, and core model design",
+      "examples": "LLM, pretraining"
+    },
+    {
+      "id": "community",
+      "name": "Community & Networking",
+      "description": "Professional interactions such as collaborations, mentoring, or acknowledgements",
+      "examples": "collaboration, thanks"
+    },
+    {
+      "id": "other",
+      "name": "Other",
+      "description": "Content that does not clearly match any predefined category",
+      "examples": "general"
+    }
+  ]
